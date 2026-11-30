@@ -42,6 +42,24 @@ class PortfolioTests(unittest.TestCase):
             "excluded_present","incompatible_pair","participant_exposure"})
         self.assertFalse(analyze_portfolio(self.plan,{"max_minutes":100,"max_finish_hours":1})["feasible"])
 
+    def test_diagnostic_witnesses_and_absence(self):
+        r = analyze_portfolio(self.plan, {"max_minutes": 7})
+        self.assertEqual(r["sole_blocker_counts"], {"effort_budget": 28})
+        self.assertEqual(r["mandatory_among_feasible"], [])
+        self.assertEqual(r["inclusion_minimal_sets"], [["move-04"], ["move-05"]])
+        self.assertEqual(r["one_move_swaps"], [{"from_ids": ["move-04"], "to_ids": ["move-05"],
+                                                "replace": "move-04", "with": "move-05", "minute_delta": 3}])
+        self.assertEqual([v["feasible_sets"] for v in r["participation"]], [0, 0, 0, 2, 2])
+        self.assertEqual([v["pair"] for v in r["pair_coexistence"] if v["feasible_sets"]], [["move-04", "move-05"]])
+        self.assertEqual(r["selection_comparison"][0]["with_selected"], {"minimum_minutes": None, "witnesses": []})
+        self.assertEqual(r["selection_comparison"][1]["without_selected"]["minimum_minutes"], 7)
+        self.assertEqual(analyze_portfolio(self.plan, {"max_minutes": 3})["mandatory_among_feasible"], ["move-04"])
+        empty = analyze_portfolio(self.plan, {"max_minutes": 0})
+        self.assertEqual(empty["feasible_count"], 0)
+        self.assertFalse(empty["mandatory_among_feasible"])
+        self.assertFalse(empty["one_move_swaps"])
+        self.assertFalse(empty["selection_comparison"])
+
     def test_fail_closed_rules(self):
         for rule in ({"max_minutes":True},{"foo":3},{"max_minutes":1,"excluded":["missing"]},
                      {"max_minutes":1,"incompatible":[["move-01","move-01"]]},
