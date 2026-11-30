@@ -55,12 +55,51 @@ def _rules(raw, ids):
             "required": required, "excluded": excluded, "incompatible": [list(p) for p in sorted(pairs)]}
 
 
+def _alternative_diagnostics(feasible, move_ids, selected):
+    """Describe feasible-set structure without relaxing a constraint or picking a winner."""
+    memberships = [set(row["ids"]) for row in feasible]
+    participation = [
+        {"move_id": move_id, "feasible_sets": sum(move_id in ids for ids in memberships)}
+        for move_id in move_ids
+    ]
+    pair_counts = [
+        {"pair": [left, right], "feasible_sets": sum({left, right} <= ids for ids in memberships)}
+        for left, right in combinations(move_ids, 2)
+    ]
+    # An inclusion-minimal feasible set has no proper feasible subset.
+    minimal = [row["ids"] for row, ids in zip(feasible, memberships)
+               if not any(other < ids for other in memberships)]
+    mandatory = sorted(set.intersection(*memberships)) if memberships else []
+    # Keep both witnesses and slack changes for directly interchangeable single moves.
+    swaps = []
+    for i, left in enumerate(memberships):
+        for j in range(i + 1, len(memberships)):
+            right = memberships[j]
+            if len(left) == len(right) and len(left ^ right) == 2:
+                swaps.append({"from_ids": feasible[i]["ids"], "to_ids": feasible[j]["ids"],
+                              "replace": next(iter(left - right)), "with": next(iter(right - left)),
+                              "minute_delta": feasible[j]["active_minutes_ceiling"] - feasible[i]["active_minutes_ceiling"]})
+    # Compare at a matched breadth target so lower effort cannot mean silently dropping a mechanism.
+    selection = []
+    for breadth in sorted({r["distinct_mechanisms"] for r in feasible}):
+        item = {"at_least_mechanisms": breadth}
+        for flag, label in ((True, "with_selected"), (False, "without_selected")):
+            candidates = [r for r in feasible if (selected in r["ids"]) == flag and r["distinct_mechanisms"] >= breadth]
+            cost = min((r["active_minutes_ceiling"] for r in candidates), default=None)
+            item[label] = {"minimum_minutes": cost,
+                           "witnesses": [r["ids"] for r in candidates if r["active_minutes_ceiling"] == cost]}
+        selection.append(item)
+    return {"participation": participation, "pair_coexistence": pair_counts,
+            "mandatory_among_feasible": mandatory, "inclusion_minimal_sets": minimal,
+            "one_move_swaps": swaps, "selection_comparison": selection}
+
+
 def analyze_portfolio(plan, raw_rules):
     if plan.get("contract_version") != "unconventional-moves/v0.2":
         raise ValueError("portfolio requires a v0.2 plan with declared experiment bounds")
     moves = sorted(plan["moves"], key=lambda m:m["id"])
     rules = _rules(raw_rules, {m["id"] for m in moves})
-    feasible, nonbudget_candidates, exclusions = [], [], Counter()
+    feasible, nonbudget_candidates, exclusions, sole_blockers = [], [], Counter(), Counter()
     for count in range(1,len(moves)+1):
         for subset in combinations(moves, count):
             ids = [m["id"] for m in subset]
@@ -82,6 +121,8 @@ def analyze_portfolio(plan, raw_rules):
                    "includes_selected":plan["selected_move_id"] in ids}
             if not flags: nonbudget_candidates.append(row)
             if effort > rules["max_minutes"]: flags.append("effort_budget")
+            if len(flags) == 1:
+                sole_blockers.update(flags)
             if flags: exclusions.update(flags)
             else: feasible.append({**row,"unused_minutes":rules["max_minutes"]-effort})
 
@@ -103,6 +144,8 @@ def analyze_portfolio(plan, raw_rules):
             "examined":2**len(moves)-1,"feasible_count":len(feasible),
             "feasible":feasible,"frontier":frontier,"budget_breakpoints":breakpoints,
             "exclusion_counts":dict(sorted(exclusions.items())),
+            "sole_blocker_counts": dict(sorted(sole_blockers.items())),
+            **_alternative_diagnostics(feasible, [m["id"] for m in moves], plan["selected_move_id"]),
             "limitation":"Alternative planning sets, not a schedule or instructions to run more than the selected move. "
             "Effort sums declared ceilings. Individual finish bounds do not model interference or shared calendars. "
             "Exclusion counts overlap. Labels do not establish independent mechanisms, evidence, consent, or safety."}

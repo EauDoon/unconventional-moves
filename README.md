@@ -403,7 +403,11 @@ person later wanted to consider them? The example rules cover these decisions:
 8. List eligible sets, the selected move's presence, and unused minutes.
 9. Inspect the breadth-versus-effort frontier without imposing utility scores.
 10. Find minimum-effort witnesses for each breadth level and the extra budget needed.
-11. Diagnose empty results with overlapping exclusion counts; no constraints are relaxed.
+11. Diagnose empty results with overlapping exclusion counts and isolated blockers.
+12. Check which moves always occur and which pairs can coexist under all constraints.
+13. Identify inclusion-minimal feasible sets; extra moves are never assumed beneficial.
+14. Inspect one-for-one substitutions between feasible sets and their effort deltas.
+15. Compare the minimum effort with or without the declared selection at matched breadth; an absent comparison stays null.
 
 Only `max_minutes` is required. Omitted constraints allow 1 to all moves, at
 least one mechanism, self-only exposure and an individual finish within 96
