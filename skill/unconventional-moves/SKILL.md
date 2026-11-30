@@ -109,3 +109,14 @@ and compare the historical fields. Record any differing paths and distinguish
 the selected join from later work. Only `recover-verified` with a successful
 replay creates the editable historical checkpoint in a fresh destination.
 The guide is `docs/verify-study-sources.md`.
+
+When comparing a move across adjacent rounds, ask which elapsed hours from
+each trial's opening answer the user's question. Draft a row per hour with
+both source IDs, original and corrected readings, active minutes, stops and
+missing observations. Keep a recorded zero distinct from a missing reading
+or an absent checkpoint. For a single measured value on each side with
+compatible methods and limits, give the followup minus reference difference.
+Leave other differences open and explain the gap. In a checkout, save
+`match-plan REFERENCE FOLLOWUP MOVE --at-hour H --output PLAN` and its receipt,
+then use `matched-report PLAN --sha256 DIGEST`. See `docs/matched-checkpoints.md`.
+These differences describe the reported readings at those hours.
