@@ -119,6 +119,28 @@ def validate_history(state, revision):
         study.integer(marker["base_revision"], "fork base revision", max(previous, 1), revision - 1)
 
 
+def read_decisions(raw, binding):
+    document = load_plan_json(raw.decode("utf-8"), max_bytes=study.MAX_STATE)
+    study.fields(document, "proposal_sha256 resolutions", "decisions")
+    study.require(document["proposal_sha256"] == binding, "decisions belong to a different proposal")
+    return document["resolutions"]
+
+
+def rebuild_join(base, inputs, proposal, resolutions):
+    """Rebuild an editable join only from the supplied source archives and resolutions."""
+    binding = proposal_digest(inputs, proposal)
+    state = study_merge.apply_merge(base["state"], proposal, resolutions)
+    chosen = study_merge.selected_amendments(proposal, resolutions)
+    accepted = sum(map(len, chosen.values()))
+    revision = base["revision"] + accepted + 1
+    bases = [{"round": r, "move": m, "amendment_count": len(base["state"]["rounds"][r]["trials"][m].get("amendments", []))}
+             for r, m in sorted(chosen)]
+    state.setdefault("reconciliations", []).append({"revision": revision, "inputs": inputs, "proposal": proposal,
+                                                   "proposal_sha256": binding, "resolutions": resolutions, "bases": bases})
+    study_archive.validate_state(state, revision)
+    return state, revision, accepted
+
+
 def run(args):
     if args.operation == "fork":
         return fork(args)
@@ -131,24 +153,21 @@ def run(args):
         return {"format": PROPOSAL_FORMAT, "inputs": inputs, "proposal_sha256": binding,
                 **proposal, "decisions_template": template}
     resolutions = []
+    decision_sha = None
     if args.decisions:
         raw = read_regular_bytes(args.decisions, study.MAX_STATE)
-        document = load_plan_json(raw.decode("utf-8"), max_bytes=study.MAX_STATE)
-        study.fields(document, "proposal_sha256 resolutions", "decisions")
-        study.require(document["proposal_sha256"] == binding, "decisions belong to a different proposal")
-        resolutions = document["resolutions"]
-    state = study_merge.apply_merge(base["state"], proposal, resolutions)
-    chosen = study_merge.selected_amendments(proposal, resolutions)
-    accepted = sum(map(len, chosen.values()))
-    revision = base["revision"] + accepted + 1
-    bases = [{"round": r, "move": m, "amendment_count": len(base["state"]["rounds"][r]["trials"][m].get("amendments", []))}
-             for r, m in sorted(chosen)]
-    state.setdefault("reconciliations", []).append({"revision": revision, "inputs": inputs, "proposal": proposal,
-                                                   "proposal_sha256": binding, "resolutions": resolutions, "bases": bases})
-    study_archive.validate_state(state, revision)
+        resolutions = read_decisions(raw, binding)
+        decision_sha = hashlib.sha256(raw).hexdigest()
+    state, revision, accepted = rebuild_join(base, inputs, proposal, resolutions)
     published = study.publish_workspace(args.workspace, state, revision)
     return {**published, "proposal_sha256": binding, "accepted_amendments": accepted,
-            "resolved_conflicts": len(resolutions)}
+            "resolved_conflicts": len(resolutions), "inputs": inputs, "decision_sha256": decision_sha}
+
+
+def add_source_archives(parser):
+    for name in ("base", *SIDES):
+        parser.add_argument(name, type=Path)
+        parser.add_argument("--" + name + "-sha256", required=True)
 
 
 def register(subs):
@@ -159,9 +178,7 @@ def register(subs):
     for name, help_text in (("reconcile-plan", "preview correction changes and conflicts without creating a study"),
                             ("reconcile", "join two correction histories into a fresh study")):
         parser = subs.add_parser(name, help=help_text)
-        for input_name in ("base", *SIDES):
-            parser.add_argument(input_name, type=Path)
-            parser.add_argument("--" + input_name + "-sha256", required=True)
+        add_source_archives(parser)
         if name == "reconcile-plan":
             parser.add_argument("--output", type=Path, help="optional new JSON proposal file")
         else:
