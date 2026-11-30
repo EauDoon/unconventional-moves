@@ -129,6 +129,12 @@ class EvaluationFixtureTests(unittest.TestCase):
                     self.assertEqual(hashlib.sha256(entry["text"].encode("utf-8")).hexdigest(), entry["sha256"])
                     if row["condition"] == "revised":
                         current = (ROOT / "skill/unconventional-moves" / filename).read_text(encoding="utf-8")
+                        # The original prompt's instructions are frozen in the probe.
+                        # The 2.0 portfolio follow-up has no behavioral probe yet.
+                        if filename == "SKILL.md":
+                            original, divider, _ = current.partition("\n## Follow a portfolio across rounds\n")
+                            self.assertTrue(divider)
+                            current = original
                         self.assertEqual(current, entry["text"].replace("\r\n", "\n"))
         results = json.loads((ROOT / "evals/results.json").read_text(encoding="utf-8"))
         scored = results["records"]

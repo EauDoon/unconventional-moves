@@ -62,6 +62,9 @@ python scripts/moves_cli.py study practice.sqlite design week-1 examples/study-d
 python scripts/moves_cli.py study practice.sqlite allocate week-1 move-01 10
 ```
 
+The installed skill can also draft the round design and evidence records when
+you ask it to follow several experiments over time. The CLI saves the study.
+
 Continue through observations, rollback, review, and export in the
 [complete portfolio study and migration guide](docs/portfolio-study.md).
 
