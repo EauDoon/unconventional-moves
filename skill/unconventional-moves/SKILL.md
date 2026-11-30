@@ -90,3 +90,13 @@ adjudications in `compare` before another start or advance. Record the
 reviewer's disposition, reason, reference, and amendment count with
 `adjudicate`. Retain original observations, decisions, stop and rollback
 history. See `docs/portable-studies.md` in the package for a worked recovery.
+
+For two independent reviews of existing measurements, start both named
+`fork` workspaces from the same archive receipt. Capture each reviewer's
+sourced corrections and export both copies. Use `reconcile-plan` to identify
+disjoint corrections, matching values, and disagreements. For a conflict,
+keep both trails and record the human choice of left, right or base, with
+reviewer, reason and reference, in the proposal-bound decision file.
+`reconcile` creates a fresh study. Inspect pending adjudications before
+continuing a dependent trial. The packaged two-reviewer walkthrough is
+`docs/reconcile-studies.md`.
