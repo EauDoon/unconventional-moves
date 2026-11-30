@@ -74,3 +74,6 @@ The round comparison includes `minutes_used_exact` as a decimal string
 alongside `minutes_used` for existing numeric consumers. Budget admission
 uses the exact total. Reported uses of 3.2, 4.9 and 4.9 minutes leave exactly
 one minute of a 14-minute budget.
+
+For independent reviews of the same archived measurements, follow the
+[named-fork reconciliation walkthrough](reconcile-studies.md).

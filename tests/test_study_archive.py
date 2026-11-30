@@ -134,6 +134,24 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.cli("archive", "--output", second), receipt)
         self.assertEqual(archive.read_bytes(), second.read_bytes())
 
+    def test_last_sqlite_revision_remains_readable_and_portable(self):
+        self.cli("init", fixture.PLAN)
+        archive, _ = self.archived()
+        envelope = json.loads(archive.read_bytes())
+        envelope["revision"] = 2**63 - 2
+        raw = json.dumps(envelope).encode()
+        archive.write_bytes(raw)
+        self.db = self.root / "edge.sqlite"
+        self.cli("restore", archive, "--sha256", hashlib.sha256(raw).hexdigest())
+        self.assertEqual(self.cli("design", "first", fixture.DESIGN)["revision"], 2**63 - 1)
+        last = self.root / "last.json"
+        receipt = self.cli("archive", "--output", last)
+        self.cli("allocate", "first", "move-01", 4, ok=False)
+        self.assertEqual(self.cli("compare", "first")["trials"], [])
+        self.db = self.root / "restored-last.sqlite"
+        self.cli("restore", last, "--sha256", receipt["sha256"])
+        self.assertEqual(self.cli("dossier")["revision"], 2**63 - 1)
+
     def test_archive_keeps_pending_corrections_and_adjudication_history_editable(self):
         self.setup_round()
         self.allocate()

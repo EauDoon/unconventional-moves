@@ -13,16 +13,19 @@ from itertools import combinations
 from pathlib import Path
 
 try:
-    from . import moves, study_archive, study_corrections
+    from . import moves, study_archive, study_corrections, study_exchange
 except ImportError:
     import moves
     import study_archive
     import study_corrections
+    import study_exchange
 
 
 APP_ID = 0x554D5332
 STORE_VERSION = 1
+LINEAGE_STORE_VERSION = 2
 MAX_STATE = 16 * 1024 * 1024
+MAX_REVISION = 2**63 - 1
 LIMITATION = ("Observations, identities, consent and sources are self-reported. "
               "A recorded decision offers no evidence of causality or authority to act.")
 
@@ -69,13 +72,18 @@ def create_workspace(path, plan):
     return publish_workspace(path, state, 1)
 
 
+def store_version(state):
+    return LINEAGE_STORE_VERSION if "fork" in state or "reconciliations" in state else STORE_VERSION
+
+
 def publish_workspace(path, state, revision):
+    integer(revision, "workspace revision", 1, MAX_REVISION)
     fd, name = tempfile.mkstemp(prefix=".moves-study-", dir=path.parent)
     os.close(fd)
     try:
         with closing(sqlite3.connect(name)) as db, db:
             db.execute(f"PRAGMA application_id = {APP_ID}")
-            db.execute(f"PRAGMA user_version = {STORE_VERSION}")
+            db.execute(f"PRAGMA user_version = {store_version(state)}")
             db.execute("CREATE TABLE workspace (id INTEGER PRIMARY KEY CHECK(id=1), "
                        "revision INTEGER NOT NULL, state TEXT NOT NULL)")
             db.execute("INSERT INTO workspace VALUES (1, ?, ?)", (revision, payload(state)))
@@ -287,6 +295,9 @@ def edit(state, args):
 
 def operate(args):
     path = args.workspace
+    if args.operation in ("fork", "reconcile-plan", "reconcile"):
+        require(args.expected is None, "supply the source archive receipts for this operation")
+        return study_exchange.run(args)
     if args.operation == "restore":
         require(args.expected is None, "restore needs a fresh workspace")
         return study_archive.restore(path, args.archive, args.sha256)
@@ -298,8 +309,9 @@ def operate(args):
     uri = path.resolve().as_uri() + ("?mode=ro" if reading else "?mode=rw")
     with closing(sqlite3.connect(uri, uri=True, timeout=10)) as db, db:
         db.execute("PRAGMA trusted_schema=OFF")
+        version = db.execute("PRAGMA user_version").fetchone()[0]
         require(db.execute("PRAGMA application_id").fetchone()[0] == APP_ID and
-                db.execute("PRAGMA user_version").fetchone()[0] == STORE_VERSION,
+                version in (STORE_VERSION, LINEAGE_STORE_VERSION),
                 "unsupported portfolio workspace")
         db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 2 * MAX_STATE)
         db.execute("BEGIN" if reading else "BEGIN IMMEDIATE")
@@ -307,6 +319,7 @@ def operate(args):
         require(row is not None and isinstance(row[1], str) and len(row[1]) <= MAX_STATE, "invalid workspace")
         revision, raw = row
         state = json.loads(raw)
+        require(version == store_version(state), "workspace schema differs from its recorded lineage")
         if args.expected is not None:
             require(args.expected == revision, f"workspace revision changed to {revision}")
         if args.operation == "archive":
@@ -314,12 +327,13 @@ def operate(args):
         if args.operation == "dossier":
             return {"format": "unconventional-moves/study-dossier-v1", "revision": revision,
                     "plans": state["plans"], "rounds": state["rounds"],
+                    **{key: state[key] for key in ("fork", "reconciliations") if key in state},
                     "comparisons": {k: compare(state, k) for k in state["rounds"]}, "limitation": LIMITATION}
         if args.operation == "compare":
             return {"revision": revision, **compare(state, args.round)}
         result, changed = edit(state, args)
         if changed:
-            revision += 1
+            revision = integer(revision + 1, "workspace revision", 1, MAX_REVISION)
             db.execute("UPDATE workspace SET state=?, revision=? WHERE id=1", (payload(state), revision))
         return {"revision": revision, **result}
 
@@ -330,6 +344,7 @@ def register(commands):
     parser.add_argument("--expected", type=int, help="require this workspace revision before proceeding")
     subs = parser.add_subparsers(dest="operation", required=True)
     study_archive.register(subs)
+    study_exchange.register(subs)
     study_corrections.register(subs)
     init = subs.add_parser("init", help="create a workspace from a validated v0.2 plan")
     init.add_argument("plan", type=Path)

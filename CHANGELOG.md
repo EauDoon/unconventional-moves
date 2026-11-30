@@ -9,6 +9,17 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-11-30
+
+### Added
+
+- Fork a common archive into two named review copies, preview independent measurement corrections, and reconcile them into a fresh workspace. Decisions bind the exact proposal. The result keeps both review histories, original evidence and the rationale for disputed values.
+- Version 2 lineage archives and databases preserve fork origins and reconciliation receipts. Ordinary workspaces retain their original format. The installed skill and [two-reviewer walkthrough](docs/reconcile-studies.md) explain how to collect evidence, resolve a conflict and continue after restoration.
+
+### Fixed
+
+- A restored study could reach SQLite's final valid integer revision and then fail to export. The final revision now remains readable and portable. A subsequent write fails atomically.
+
 ## [2.1.0] - 2026-11-30
 
 ### Added
