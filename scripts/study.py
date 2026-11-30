@@ -8,13 +8,16 @@ import stat
 import sys
 import tempfile
 from contextlib import closing
+from decimal import Decimal, localcontext
 from itertools import combinations
 from pathlib import Path
 
 try:
-    from . import moves
+    from . import moves, study_archive, study_corrections
 except ImportError:
     import moves
+    import study_archive
+    import study_corrections
 
 
 APP_ID = 0x554D5332
@@ -63,6 +66,10 @@ def payload(state):
 def create_workspace(path, plan):
     state = {"plans": {}, "rounds": {}}
     state["initial_plan"] = snapshot(state, plan)
+    return publish_workspace(path, state, 1)
+
+
+def publish_workspace(path, state, revision):
     fd, name = tempfile.mkstemp(prefix=".moves-study-", dir=path.parent)
     os.close(fd)
     try:
@@ -71,12 +78,12 @@ def create_workspace(path, plan):
             db.execute(f"PRAGMA user_version = {STORE_VERSION}")
             db.execute("CREATE TABLE workspace (id INTEGER PRIMARY KEY CHECK(id=1), "
                        "revision INTEGER NOT NULL, state TEXT NOT NULL)")
-            db.execute("INSERT INTO workspace VALUES (1, 1, ?)", (payload(state),))
+            db.execute("INSERT INTO workspace VALUES (1, ?, ?)", (revision, payload(state)))
         # Publish the complete database only if the destination is still absent.
         os.link(name, path)
     finally:
         os.unlink(name)
-    return {"revision": 1, "plan_sha256": state["initial_plan"]}
+    return {"revision": revision, "plan_sha256": state["initial_plan"]}
 
 
 def round_for(state, key):
@@ -84,10 +91,7 @@ def round_for(state, key):
     return state["rounds"][key]
 
 
-def design(state, args):
-    key = label(args.round, "round")
-    require(key not in state["rounds"], "round already exists")
-    spec = moves.read_json_file(args.design)
+def validate_design(spec):
     fields(spec, "question method min_measurements max_minutes max_active exposure", "design")
     for name in ("question", "method"):
         label(spec[name], name)
@@ -95,6 +99,13 @@ def design(state, args):
     integer(spec["max_minutes"], "max_minutes", 1, 7 * 2880)
     integer(spec["max_active"], "max_active", 1, 7)
     require(spec["exposure"] in ("self_only", "consenting_participants"), "unknown exposure policy")
+
+
+def design(state, args):
+    key = label(args.round, "round")
+    require(key not in state["rounds"], "round already exists")
+    spec = moves.read_json_file(args.design)
+    validate_design(spec)
     parent = getattr(args, "parent", None)
     reason = None
     if parent is None:
@@ -102,6 +113,7 @@ def design(state, args):
         digest = state["initial_plan"]
     else:
         previous = round_for(state, parent)
+        require_current(state, parent)
         require(all(r["parent"] != parent for r in state["rounds"].values()),
                 "this round already has a successor")
         require(previous["trials"] and all(t["review"] for t in previous["trials"].values()),
@@ -125,18 +137,30 @@ def allocate(rnd, move, args):
     return {"move": args.move, "reserved": cap, "round_remaining": rnd["design"]["max_minutes"] - reserved - cap}
 
 
+def exact_minutes(values):
+    amounts = [Decimal(str(value)) for value in values]
+    with localcontext() as ctx:
+        ctx.prec = moves._exact_precision(*amounts)
+        return sum(amounts, Decimal(0))
+
+
+def require_current(state, key):
+    require(not study_corrections.pending_reviews(state, key),
+            "adjudicate pending evidence corrections before advancing this round")
+
+
 def start(rnd, plan, move, trial, args):
     require(trial["status"] == "allocated", "only an allocated trial can start")
     # A stopped trial still occupies capacity until its rollback is recorded.
     occupied = sum(t["status"] in ("active", "stopped") for t in rnd["trials"].values())
     require(occupied < rnd["design"]["max_active"], "round active-trial limit reached")
-    committed = 0
+    committed = []
     for other in rnd["trials"].values():
         actual = other["evidence"][-1]["active_minutes"] if other["evidence"] else 0
         if other["status"] in ("active", "stopped", "allocated"):
             actual = max(actual, other["minutes"])
-        committed += actual
-    require(committed <= rnd["design"]["max_minutes"], "recorded overrun leaves insufficient budget")
+        committed.append(actual)
+    require(exact_minutes(committed) <= rnd["design"]["max_minutes"], "recorded overrun leaves insufficient budget")
     owner = label(args.owner, "trial owner")
     if move["experiment"]["exposure"] == "consenting_participants":
         label(args.consent, "participant consent reference")
@@ -153,26 +177,22 @@ def start(rnd, plan, move, trial, args):
     trial["status"] = "active"
 
 
-def observe(rnd, plan, move, trial, path):
-    entry = moves.read_json_file(path)
+def record_evidence(move, trial, entry, *, existing=None):
     fields(entry, "id observer source observed_value elapsed_hours active_minutes stop_triggered consent_confirmed notes",
            "evidence")
     for name in ("id", "observer", "source", "notes"):
         label(entry[name], name)
-    for old in trial["evidence"]:
-        if old["id"] == entry["id"]:
-            require(moves.canonical_json(entry) == moves.canonical_json(old), "conflicting evidence ID")
-            return False
+    if existing is None:
+        existing = {item["id"]: item for item in trial["evidence"]}
+    if entry["id"] in existing:
+        require(moves.canonical_json(entry) == moves.canonical_json(existing[entry["id"]]), "conflicting evidence ID")
+        return False
     require(trial["status"] == "active", "evidence intake is closed for this trial")
-    outcome = {k: v for k, v in entry.items() if k not in ("id", "observer", "source")}
-    outcome.update(contract_version="unconventional-moves/outcome-v0.1",
-                   plan_sha256=rnd["plan_sha256"], move_id=move["id"])
-    report = moves.evaluate_outcome(plan, outcome, move_id=move["id"])
+    reasons = moves.outcome_stop_reasons(move["experiment"], entry)
     if trial["evidence"]:
         previous = trial["evidence"][-1]
         require(all(entry[key] >= previous[key] for key in ("elapsed_hours", "active_minutes")),
                 "cumulative hours and minutes cannot decrease")
-    reasons = list(report["reasons"])
     if entry["active_minutes"] >= trial["minutes"]:
         reasons.append("allocated_minutes_reached")
     trial["evidence"].append(entry)
@@ -183,7 +203,7 @@ def observe(rnd, plan, move, trial, path):
 
 
 def result_for(trial, move):
-    entries = trial["evidence"]
+    entries = study_corrections.effective_evidence(trial)
     latest = entries[-1]["observed_value"] if entries else None
     card = move["experiment"]
     measured = sum(entry["observed_value"] is not None for entry in entries)
@@ -192,10 +212,11 @@ def result_for(trial, move):
             "baseline": card["baseline"], "target": card["target"], "latest": latest, "target_met": met,
             "measurements": measured, "observations": len(entries), "minutes_reserved": trial["minutes"],
             "minutes_used": entries[-1]["active_minutes"] if entries else 0, "status": trial["status"],
-            "stop": trial["stop"], "decision": trial["review"]}
+            "stop": trial["stop"], "decision": study_corrections.current_review(trial)}
 
 
-def compare(state, rnd):
+def compare(state, key):
+    rnd = round_for(state, key)
     plan = state["plans"][rnd["plan_sha256"]]
     trials = rnd["trials"]
     rows = [result_for(trials[m["id"]], m) for m in plan["moves"] if m["id"] in trials]
@@ -205,14 +226,18 @@ def compare(state, rnd):
         both = left["latest"] is not None and right["latest"] is not None
         pairs.append({"moves": [left["move"], right["move"]], "matched_declared_metric": matched,
                       "observed_values": [left["latest"], right["latest"]] if matched and both else None})
+    total = exact_minutes(r["minutes_used"] for r in rows)
     return {"question": rnd["design"]["question"], "method": rnd["design"]["method"],
             "min_measurements": rnd["design"]["min_measurements"], "trials": rows, "pairs": pairs,
-            "round_budget": rnd["design"]["max_minutes"], "minutes_used": sum(r["minutes_used"] for r in rows),
+            "round_budget": rnd["design"]["max_minutes"], "minutes_used": int(total) if total == int(total) else float(total),
+            "minutes_used_exact": format(total, "f"), "pending_adjudications": study_corrections.pending_reviews(state, key),
             "limitation": LIMITATION}
 
 
 def edit(state, args):
     op = args.operation
+    if op in ("correct", "adjudicate"):
+        return study_corrections.correct(state, args)
     if op in ("design", "revise"):
         return design(state, args), True
     rnd = round_for(state, args.round)
@@ -228,9 +253,10 @@ def edit(state, args):
         del rnd["trials"][args.move]
         return {"round": args.round, "released": args.move, "minutes": trial["minutes"]}, True
     if op == "start":
+        require_current(state, args.round)
         start(rnd, plan, move, trial, args)
     elif op == "observe":
-        changed = observe(rnd, plan, move, trial, args.evidence)
+        changed = record_evidence(move, trial, moves.read_json_file(args.evidence))
     elif op == "stop":
         require(trial["status"] == "active", "only an active trial can stop")
         trial["stop"] = {"reasons": [label(args.reason, "stop reason")], "source": "manual"}
@@ -245,12 +271,14 @@ def edit(state, args):
         if trial["status"] == "allocated":
             require(args.decision == "retire", "an unstarted trial can only be retired")
         if args.decision == "advance":
+            require_current(state, args.round)
             result = result_for(trial, move)
             require(trial["stop"] is None and result["target_met"] and
                     result["measurements"] >= rnd["design"]["min_measurements"],
                     "advance requires sufficient measurements, latest target met, and no stop")
         trial["review"] = {"by": label(args.by, "reviewer"), "decision": args.decision,
                            "reason": label(args.reason, "decision rationale")}
+        study_corrections.mark_reviewed(trial)
         trial["status"] = "reviewed"
         rnd["frozen"] = True
     return {"round": args.round, "move": args.move, "status": trial["status"],
@@ -259,11 +287,14 @@ def edit(state, args):
 
 def operate(args):
     path = args.workspace
+    if args.operation == "restore":
+        require(args.expected is None, "restore needs a fresh workspace")
+        return study_archive.restore(path, args.archive, args.sha256)
     if args.operation == "init":
         require(args.expected is None, "init creates a new workspace and accepts no expected revision")
         return create_workspace(path, args.plan)
     require(stat.S_ISREG(path.lstat().st_mode), "workspace must be a regular local database")
-    reading = args.operation in ("dossier", "compare")
+    reading = args.operation in ("dossier", "compare", "archive")
     uri = path.resolve().as_uri() + ("?mode=ro" if reading else "?mode=rw")
     with closing(sqlite3.connect(uri, uri=True, timeout=10)) as db, db:
         db.execute("PRAGMA trusted_schema=OFF")
@@ -278,12 +309,14 @@ def operate(args):
         state = json.loads(raw)
         if args.expected is not None:
             require(args.expected == revision, f"workspace revision changed to {revision}")
+        if args.operation == "archive":
+            return study_archive.export(state, revision, args.destination)
         if args.operation == "dossier":
             return {"format": "unconventional-moves/study-dossier-v1", "revision": revision,
                     "plans": state["plans"], "rounds": state["rounds"],
-                    "comparisons": {k: compare(state, r) for k, r in state["rounds"].items()}, "limitation": LIMITATION}
+                    "comparisons": {k: compare(state, k) for k in state["rounds"]}, "limitation": LIMITATION}
         if args.operation == "compare":
-            return {"revision": revision, **compare(state, round_for(state, args.round))}
+            return {"revision": revision, **compare(state, args.round)}
         result, changed = edit(state, args)
         if changed:
             revision += 1
@@ -296,6 +329,8 @@ def register(commands):
     parser.add_argument("workspace", type=Path, help="local SQLite workspace file")
     parser.add_argument("--expected", type=int, help="require this workspace revision before proceeding")
     subs = parser.add_subparsers(dest="operation", required=True)
+    study_archive.register(subs)
+    study_corrections.register(subs)
     init = subs.add_parser("init", help="create a workspace from a validated v0.2 plan")
     init.add_argument("plan", type=Path)
     for name, help_text in (("design", "preregister the first round"), ("revise", "design a successor to a reviewed round")):

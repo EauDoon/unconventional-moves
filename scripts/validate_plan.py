@@ -109,11 +109,11 @@ def _reject_constant(value: str) -> None:
     raise ValueError(f"non-standard JSON constant: {value}")
 
 
-def load_plan_json(raw: str) -> object:
+def load_plan_json(raw: str, *, max_bytes: int = MAX_PLAN_BYTES) -> object:
     if not isinstance(raw, str):
         raise ValueError("JSON input must be text")
-    if len(raw.encode("utf-8")) > MAX_PLAN_BYTES:
-        raise ValueError(f"plan exceeds {MAX_PLAN_BYTES} bytes")
+    if len(raw.encode("utf-8")) > max_bytes:
+        raise ValueError(f"plan exceeds {max_bytes} bytes")
     try:
         data = json.loads(raw, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
     except RecursionError as exc:
@@ -134,7 +134,7 @@ def load_plan_json(raw: str) -> object:
     return data
 
 
-def read_json_file(path: Path) -> object:
+def read_regular_bytes(path: Path, max_bytes: int) -> bytes:
     """Bound the read itself, including files that grow after opening."""
     # Opening a FIFO in blocking mode waits for a writer before any size check.
     # Inspect the opened descriptor, not a racy pre-open path check.
@@ -143,10 +143,14 @@ def read_json_file(path: Path) -> object:
     with os.fdopen(descriptor, "rb") as handle:
         if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
             raise ValueError("JSON input must be a regular file")
-        raw = handle.read(MAX_PLAN_BYTES + 1)
-    if len(raw) > MAX_PLAN_BYTES:
-        raise ValueError(f"plan exceeds {MAX_PLAN_BYTES} bytes")
-    return load_plan_json(raw.decode("utf-8"))
+        raw = handle.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        raise ValueError(f"plan exceeds {max_bytes} bytes")
+    return raw
+
+
+def read_json_file(path: Path) -> object:
+    return load_plan_json(read_regular_bytes(path, MAX_PLAN_BYTES).decode("utf-8"))
 
 
 EXPERIMENT_FIELDS = {"hypothesis", "metric", "baseline", "target", "direction", "start_within_hours", "duration_hours", "max_minutes", "exposure", "rollback"}
