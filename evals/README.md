@@ -133,6 +133,12 @@ above for a reproducible follow-up comparison; preserve these original results.
 
 ## Follow-up evidence status and required host checks
 
+Package 2.0.0 appends conditional portfolio study instructions after the
+original skill text. The September probe covers the original instructions.
+A new behavioral comparison and native routing probe for this follow-up are
+**NOT RUN**. The packaged installer test verifies that the installed skill
+includes both study contracts and the optional CLI entry point.
+
 The packaging and extracted-CLI adoption checks do not add a behavioral model run.
 Native explicit invocation, native implicit positives/negatives, and a new paired
 comparison remain **NOT RUN** for this revision. The historical response records

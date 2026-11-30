@@ -47,3 +47,35 @@ Use the bundled [v0.1 schema](references/moves.schema.json) for prose-based JSON
 Version 0.2 also requires `selected_move_id` and numeric experiment bounds for every move. Name that same move ID as the first choice in `prioritized_action`; a selection does not establish human approval. Keep `start_within_hours` at 0 to 48 and `duration_hours` at 1 to 48. Test a narrower hypothesis if longer proof is needed. Use only supplied or measured baselines; do not invent numbers or call missing measurements assumptions to force v0.2. When meaningful inputs are missing, use v0.1 and explain what needs measuring. Clearly fictional, explicitly requested numeric examples may use labeled synthetic values.
 
 The optional offline CLI provides structural checks and tracking, not evidence verification or permission. Before a trial, establish actual consent, realistic bounds, and rollback. Stop conditions override numeric success. Observations do not prove causation, hashes do not authenticate their truth, and meeting a target never authorizes continuation or expansion.
+
+## Follow a portfolio across rounds
+
+Use this follow-up when the user asks to run, compare, or revise several
+bounded experiments. Keep a normal requested plan in its established format.
+For a study, work from an existing measured v0.2 plan and its move IDs. If
+only a v0.1 plan exists, identify the missing baselines before opening a trial.
+
+1. Draft a separate round record with exactly these keys: `question`,
+   `method`, `min_measurements`, `max_minutes`, `max_active`, and `exposure`.
+   Record the comparison and how it will be measured. Ask the user to supply
+   unknown limits. Exposure is `self_only` or `consenting_participants`.
+2. Reserve minutes by move ID before starting. Check both the move's ceiling
+   and the round total. Record the owner, start delay, and any required
+   participant-consent or high-stakes source-review reference.
+3. For each checkpoint, request `id`, `observer`, `source`, `observed_value`,
+   `elapsed_hours`, `active_minutes`, `stop_triggered`, `consent_confirmed`,
+   and `notes`. Hours and minutes are cumulative for the trial. Use null
+   for an unmeasured value and zero only for a measured zero. Preserve any
+   reported stop or overrun and record who rolled it back, how, and where
+   that action is documented.
+4. Compare each trial with its preregistered target and record the reviewer's
+   reason to advance, iterate, or retire. Keep different metrics separate.
+   Carry the rationale into the next round after every reserved move has a
+   decision. A decision to advance proposes another bounded test.
+
+The installed skill can draft these records in conversation. To save and
+resume them, use `python scripts/moves_cli.py study WORKSPACE` from a
+checkout or extracted package. Start with `init PLAN`, then `design ROUND
+DESIGN.json`; `dossier` exports the current record. The full walkthrough
+ships as `docs/portfolio-study.md` in the package. Report a saved change
+only after a command confirms it.

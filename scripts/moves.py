@@ -234,8 +234,15 @@ def render_card(plan: dict) -> str:
     return "\n".join(lines)
 
 
-def evaluate_outcome(plan: dict, outcome: object) -> dict:
-    move = selected_move(plan)
+def target_reached(experiment: dict, observed: int | float | None) -> bool | None:
+    if observed is None:
+        return None
+    value, target = Decimal(str(observed)), Decimal(str(experiment["target"]))
+    return value >= target if experiment["direction"] == "increase" else value <= target
+
+
+def evaluate_outcome(plan: dict, outcome: object, *, move_id: str | None = None) -> dict:
+    move = selected_move(plan) if move_id is None else move_by_id(plan, move_id)
     if not isinstance(outcome, dict) or set(outcome) != OUTCOME_FIELDS:
         raise ValueError("outcome must contain exactly the documented fields")
     if outcome["contract_version"] != "unconventional-moves/outcome-v0.1":
@@ -268,10 +275,7 @@ def evaluate_outcome(plan: dict, outcome: object) -> dict:
     if experiment["exposure"] == "consenting_participants" and not outcome["consent_confirmed"]:
         reasons.append("consent_not_confirmed")
     observed = outcome["observed_value"]
-    target_met = None
-    if observed is not None:
-        value, target = Decimal(str(observed)), Decimal(str(experiment["target"]))
-        target_met = value >= target if experiment["direction"] == "increase" else value <= target
+    target_met = target_reached(experiment, observed)
     return {"plan_sha256": plan_digest(plan), "move_id": move["id"], "target_met": target_met,
             "measurement": measurement_context(experiment, observed),
             "decision": "stop_and_review" if reasons else "review_observation", "reasons": reasons,
@@ -1017,6 +1021,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action=VersionAction)
     commands = parser.add_subparsers(dest="command", required=True)
+    try:
+        from . import study
+    except ImportError:
+        import study
+    study.register(commands)
     debrief = commands.add_parser("debrief", help="Render observations, stop history, and learning questions as inert Markdown")
     debrief.add_argument("plan", type=Path)
     debrief.add_argument("observations", type=Path)
@@ -1150,6 +1159,8 @@ def main(argv: list[str] | None = None) -> int:
     compare.add_argument("after", type=Path)
     compare.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
+    if args.command == "study":
+        return study.run(args)
 
     def plan_input(path: Path) -> dict:
         return _read_input(read_plan, path)

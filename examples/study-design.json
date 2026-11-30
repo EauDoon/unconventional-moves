@@ -1,0 +1,8 @@
+{
+  "question": "Which cue is worth testing again during a fictional practice week?",
+  "method": "Record cumulative counts on the practice card after each session.",
+  "min_measurements": 1,
+  "max_minutes": 30,
+  "max_active": 1,
+  "exposure": "self_only"
+}
