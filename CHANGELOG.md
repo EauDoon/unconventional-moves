@@ -14,6 +14,7 @@ The root `VERSION` file is the single source of the package version, and
 ### Added
 
 - `moves_cli.py study` manages multi-move portfolio studies. A workspace preserves plan snapshots, preregistered round designs, capacity reservations, controlled trial starts, sourced checkpoints, stop and rollback records, and human decisions. Reviewed rounds can seed successor designs with a new plan revision. Export a dossier to review constraints, evidence, decisions and lineage together.
+- The installed skill can draft preregistration and evidence records for a multi-round follow-up. It identifies the optional CLI for durable storage. Native host routing and behavioral evaluation of the added instructions have not been run.
 - The [portfolio study guide](docs/portfolio-study.md) includes a reproducible two-trial example and migration from older plan contracts. The plan and handoff formats keep their existing versions.
 
 - List move IDs and mechanisms with `index`, read a single declared move with `inspect`, and compare two moves in the same plan with `contrast`. Both plan versions are supported. Version 0.2 comparisons include declared experiment fields.

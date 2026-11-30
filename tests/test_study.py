@@ -1,12 +1,14 @@
 """Acceptance through the packaged CLI. Every invocation reopens the database."""
 import json
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -209,7 +211,7 @@ class StudyTests(unittest.TestCase):
         self.cli("dossier", ok=False)
         self.assertFalse(self.db.exists())
         foreign = self.root / "foreign.sqlite"
-        with sqlite3.connect(foreign) as con:
+        with closing(sqlite3.connect(foreign)) as con, con:
             con.execute("CREATE TABLE unrelated(id)")
         self.db = foreign
         self.cli("dossier", ok=False)
@@ -234,6 +236,25 @@ class StudyTests(unittest.TestCase):
                 self.checkpoint(observed_value=observed)
                 self.assertIs(self.cli("compare", "first")["trials"][0]["target_met"], met)
                 self.review(ok=met)
+
+    def test_installed_skill_from_archive_can_draft_both_study_contracts(self):
+        dist = self.root / "dist"
+        subprocess.run([sys.executable, str(ROOT / "scripts/package.py"), "--output", str(dist)],
+                       capture_output=True, check=True)
+        package_dir = self.root / "unpacked"
+        with zipfile.ZipFile(next(dist.glob("*.zip"))) as archive:
+            archive.extractall(package_dir)
+        package = next(package_dir.iterdir())
+        installed = self.root / "installed-skill"
+        for flags in ([], ["--check"]):
+            subprocess.run([sys.executable, str(package / "scripts/install_skill.py"),
+                            "--dest", str(installed), *flags], cwd=self.root, capture_output=True, check=True)
+        skill = (installed / "SKILL.md").read_text(encoding="utf-8")
+        followup = skill.split("## Follow a portfolio across rounds", 1)[1]
+        for field in set(self.design) | set(self.evidence):
+            self.assertIn("`" + field + "`", followup)
+        self.assertIn("python scripts/moves_cli.py study WORKSPACE", followup)
+        self.assertTrue((package / "docs/portfolio-study.md").is_file())
 
     def test_manual_stop_retains_reason_and_blocks_expansion(self):
         self.setup_round()
