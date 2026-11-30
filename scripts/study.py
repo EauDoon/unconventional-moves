@@ -13,12 +13,13 @@ from itertools import combinations
 from pathlib import Path
 
 try:
-    from . import moves, study_archive, study_corrections, study_exchange
+    from . import moves, study_archive, study_corrections, study_exchange, study_sources
 except ImportError:
     import moves
     import study_archive
     import study_corrections
     import study_exchange
+    import study_sources
 
 
 APP_ID = 0x554D5332
@@ -305,7 +306,7 @@ def operate(args):
         require(args.expected is None, "init creates a new workspace and accepts no expected revision")
         return create_workspace(path, args.plan)
     require(stat.S_ISREG(path.lstat().st_mode), "workspace must be a regular local database")
-    reading = args.operation in ("dossier", "compare", "archive")
+    reading = args.operation in ("dossier", "compare", "archive") or args.operation in study_sources.COMMANDS
     uri = path.resolve().as_uri() + ("?mode=ro" if reading else "?mode=rw")
     with closing(sqlite3.connect(uri, uri=True, timeout=10)) as db, db:
         db.execute("PRAGMA trusted_schema=OFF")
@@ -322,6 +323,11 @@ def operate(args):
         require(version == store_version(state), "workspace schema differs from its recorded lineage")
         if args.expected is not None:
             require(args.expected == revision, f"workspace revision changed to {revision}")
+        if args.operation in study_sources.COMMANDS:
+            # The audit operates on one captured revision. Release the read lock
+            # before reading the separate, potentially large source files.
+            db.commit()
+            return study_sources.audit(state, revision, args)
         if args.operation == "archive":
             return study_archive.export(state, revision, args.destination)
         if args.operation == "dossier":
@@ -345,6 +351,7 @@ def register(commands):
     subs = parser.add_subparsers(dest="operation", required=True)
     study_archive.register(subs)
     study_exchange.register(subs)
+    study_sources.register(subs)
     study_corrections.register(subs)
     init = subs.add_parser("init", help="create a workspace from a validated v0.2 plan")
     init.add_argument("plan", type=Path)
@@ -392,4 +399,4 @@ def run(args):
     except (sqlite3.Error, OSError, UnicodeError, ValueError, OverflowError, RecursionError, KeyError, TypeError) as exc:
         print("FAIL " + json.dumps(str(exc), ensure_ascii=True)[1:-1], file=sys.stderr)
         return 1
-    return 0
+    return 1 if args.operation in study_sources.COMMANDS and not report["verified"] else 0
