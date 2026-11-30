@@ -9,6 +9,17 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-11-30
+
+### Added
+
+- Export a consistent editable study snapshot and its SHA-256 receipt. Restore checks the digest, validates plan and trial history, and atomically publishes a new SQLite workspace at the original revision.
+- Append sourced corrections to checkpoint values, retain the original decisions, and adjudicate affected reviews before starting or advancing dependent trials. The installed skill includes both recovery and correction guidance. See [portable studies](docs/portable-studies.md).
+
+### Fixed
+
+- Sum decimal active minutes exactly when admitting a trial. The comparison includes the exact decimal total alongside its existing numeric value.
+
 ## [2.0.0] - 2026-11-30
 
 ### Added

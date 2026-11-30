@@ -93,8 +93,9 @@ original history and identify any observations you explicitly transcribe.
 Resume with `study WORKSPACE dossier`. SQLite commits each command atomically.
 Add `--expected N` between the workspace name and the command when a write
 depends on a particular revision. A conflict leaves the workspace intact.
-The dossier is a review artifact. To back up a workspace for further editing,
-close the CLI and copy the SQLite database after a successful read. Use a
+The dossier is a review artifact. Use the [portable archive and correction
+workflow](portable-studies.md) to restore an editable snapshot into a fresh
+workspace and preserve its revision. Use a
 trusted local filesystem that supports SQLite locks and hard links. The data
 is stored in plaintext. A workspace can contain up to 16 MiB of canonical
 JSON state. Start enough below that limit to retain space for closing reviews,
