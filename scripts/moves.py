@@ -22,11 +22,13 @@ try:
     from .validate_plan import (MAX_PLAN_BYTES, MOVE_FIELDS, has_visible_text, read_json_file, validate_experiment,
                                 validate_plan_data)
     from .validate_response import LABELS as RESPONSE_LABELS, check_response, idea_fields, parse_response, read_response_file
+    from .portfolio import analyze_portfolio
     from .versioning import VersionAction
 except ImportError:
     from validate_plan import (MAX_PLAN_BYTES, MOVE_FIELDS, has_visible_text, read_json_file, validate_experiment,
                                validate_plan_data)
     from validate_response import LABELS as RESPONSE_LABELS, check_response, idea_fields, parse_response, read_response_file
+    from portfolio import analyze_portfolio
     from versioning import VersionAction
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1114,6 +1116,10 @@ def main(argv: list[str] | None = None) -> int:
     unpack = commands.add_parser("unpack-handoff", help="Verify a handoff and restore its complete supplied history for review")
     unpack.add_argument("bundle", type=Path)
     unpack.add_argument("--output-dir", type=Path, required=True)
+    portfolio = commands.add_parser("portfolio", help="Explore bounded alternatives without choosing or executing a portfolio")
+    portfolio.add_argument("plan", type=Path)
+    portfolio.add_argument("--rules", required=True, type=Path)
+    portfolio.add_argument("--output", type=Path)
     index = commands.add_parser("index", help="List move IDs and mechanisms with their plan digest")
     inspect = commands.add_parser("inspect", help="Read one complete move by ID from a validated plan")
     contrast = commands.add_parser("contrast", help="Compare two alternatives in the same plan field by field")
@@ -1218,6 +1224,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "select":
             result = select_plan(plan_input(args.plan), args.move_id, args.reason, args.first_step)
             emit(json.dumps(result, indent=2) + "\n", args.output)
+        elif args.command == "portfolio":
+            plan = plan_input(args.plan)
+            report = analyze_portfolio(plan, json_input(args.rules))
+            emit(json.dumps({"plan_sha256": plan_digest(plan), **report}, indent=2) + "\n", args.output)
         elif args.command == "index":
             emit(json.dumps(plan_index(plan_input(args.plan)), indent=2) + "\n", args.output)
         elif args.command == "inspect":
