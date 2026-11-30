@@ -1,0 +1,11 @@
+{
+  "max_minutes": 30,
+  "min_moves": 2,
+  "max_moves": 3,
+  "min_mechanisms": 2,
+  "exposure": "self_only",
+  "max_finish_hours": 96,
+  "required": ["move-01"],
+  "excluded": [],
+  "incompatible": [["move-03", "move-04"]]
+}
