@@ -9,6 +9,13 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-11-30
+
+### Added
+
+- Verify a historical reconciliation against three independently retained archives, their byte digests, and the original reviewer decision for conflicts. A mismatch emits a bounded report identifying the differing fields. Successful verification can reconstruct a fresh editable database at the historical revision while retaining later work in the original study.
+- The reconciliation receipt now prints input receipts and the independent decision file's SHA-256. The installed skill and [source verification guide](docs/verify-study-sources.md) cover source collection, replay, discrepancies and recovery. Existing database and archive formats are supported.
+
 ## [2.2.0] - 2026-11-30
 
 ### Added
