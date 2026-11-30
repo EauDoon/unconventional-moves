@@ -8,9 +8,11 @@ from decimal import Decimal
 
 try:
     from . import moves, study
+    from .validate_plan import stored_float
 except ImportError:
     import moves
     import study
+    from validate_plan import stored_float
 
 
 def check_number(value):
@@ -21,9 +23,9 @@ def check_number(value):
 
 def number_argument(raw):
     try:
-        return check_number(json.loads(raw))
+        return check_number(json.loads(raw, parse_float=stored_float))
     except (ValueError, RecursionError) as exc:
-        raise argparse.ArgumentTypeError("expected a finite JSON number or null") from exc
+        raise argparse.ArgumentTypeError("expected a losslessly storable finite JSON number or null") from exc
 
 
 def same_value(first, second):

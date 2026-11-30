@@ -76,6 +76,11 @@ replay a named reconciliation from separately retained input files, inspect
 any discrepancies, and recover its historical editable state. See
 [verify a historical reconciliation](docs/verify-study-sources.md).
 
+To follow a corrected reading into its successor round, save the elapsed hours
+to compare and inspect the paired values, missing observations and stops.
+The [matched checkpoint walkthrough](docs/matched-checkpoints.md) starts
+with a source-verified historical study.
+
 ## Explore the experiment atlas
 
 Open [docs/experiment-atlas.html](docs/experiment-atlas.html) in a browser from a checkout
