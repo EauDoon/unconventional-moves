@@ -100,3 +100,12 @@ reviewer, reason and reference, in the proposal-bound decision file.
 `reconcile` creates a fresh study. Inspect pending adjudications before
 continuing a dependent trial. The packaged two-reviewer walkthrough is
 `docs/reconcile-studies.md`.
+
+When asked to verify a past reconciliation, identify the selected merge
+revision, the independent base and two fork archives and their recorded
+digests. For conflicts, request the actual reviewer decision file and its
+independently retained digest. Use `verify-sources` to replay that decision
+and compare the historical fields. Record any differing paths and distinguish
+the selected join from later work. Only `recover-verified` with a successful
+replay creates the editable historical checkpoint in a fresh destination.
+The guide is `docs/verify-study-sources.md`.

@@ -261,6 +261,9 @@ class StudyTests(unittest.TestCase):
         for command in ("`fork`", "`reconcile-plan`", "`reconcile`"):
             self.assertIn(command, followup)
         self.assertTrue((package / "docs/reconcile-studies.md").is_file())
+        self.assertIn("`verify-sources`", followup)
+        self.assertIn("`recover-verified`", followup)
+        self.assertTrue((package / "docs/verify-study-sources.md").is_file())
 
     def test_manual_stop_retains_reason_and_blocks_expansion(self):
         self.setup_round()

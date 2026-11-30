@@ -71,7 +71,10 @@ To move an editable workspace, correct a reported measurement, or reassess a
 decision in its original context, see [recovery and corrections](docs/portable-studies.md).
 Two reviewers can also fork the same archive, work independently, and join
 their corrections with a record of both original positions. Follow the
-[two-reviewer example](docs/reconcile-studies.md).
+[two-reviewer example](docs/reconcile-studies.md). A later reviewer can
+replay a named reconciliation from separately retained input files, inspect
+any discrepancies, and recover its historical editable state. See
+[verify a historical reconciliation](docs/verify-study-sources.md).
 
 ## Explore the experiment atlas
 

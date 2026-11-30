@@ -59,7 +59,7 @@ decisions["resolutions"][0].update(
 with Path("decisions.json").open("x", encoding="utf-8") as stream:
     json.dump(decisions, stream, indent=2)
 PY
-review reconcile --decisions decisions.json
+review reconcile --decisions decisions.json > join-decision-receipt.json
 study joined.sqlite compare week-1
 study joined.sqlite adjudicate week-1 move-01 iterate --through 1 --by "Case reviewer" --reason "The corrected count missed target." --reference "Synthetic reconciliation note 1"
 study joined.sqlite dossier --output final-review.json
@@ -105,3 +105,8 @@ independently in a fork requires separate review. The CLI refuses to combine
 those changes. Keep that fork for continued work. All files are local and
 plaintext. Receipts bind the bytes supplied; they do not establish who made
 an observation or whether a correction is true.
+
+
+Keep the source archive receipts and the join decision receipt separately
+from the editable study. To replay this specific join later, follow
+[verify a historical reconciliation](verify-study-sources.md).
