@@ -264,6 +264,8 @@ class StudyTests(unittest.TestCase):
         self.assertIn("`verify-sources`", followup)
         self.assertIn("`recover-verified`", followup)
         self.assertTrue((package / "docs/verify-study-sources.md").is_file())
+        self.assertIn("matched-report PLAN", followup)
+        self.assertTrue((package / "docs/matched-checkpoints.md").is_file())
 
     def test_manual_stop_retains_reason_and_blocks_expansion(self):
         self.setup_round()
