@@ -1,0 +1,101 @@
+# Run a portfolio study
+
+Use this workflow when the question concerns several moves under one time
+budget. The existing `portfolio` command finds combinations whose declared
+bounds fit. A study records which moves a person chose, what was reported
+during each trial, and why the next round differs. Nothing here starts an
+external activity.
+
+## A complete synthetic round
+
+Run from a checkout or extracted package with Python 3.11 through 3.14. Use
+a fresh local workspace and a fresh output filename. Every line opens a new
+process and reopens the same database.
+
+```sh
+python scripts/moves_cli.py study practice.sqlite init examples/bounded-plan.json
+python scripts/moves_cli.py study practice.sqlite design week-1 examples/study-design.json
+python scripts/moves_cli.py study practice.sqlite allocate week-1 move-01 10
+python scripts/moves_cli.py study practice.sqlite allocate week-1 move-02 20
+python scripts/moves_cli.py study practice.sqlite start week-1 move-01 --owner learner --after-hours 0
+python scripts/moves_cli.py study practice.sqlite observe week-1 move-01 examples/study-evidence.json
+python scripts/moves_cli.py study practice.sqlite review week-1 move-01 advance --by reviewer --reason "Synthetic target reached. Test again in another week."
+python scripts/moves_cli.py study practice.sqlite start week-1 move-02 --owner learner --after-hours 2
+python scripts/moves_cli.py study practice.sqlite stop week-1 move-02 --reason "The prepared card displaced an existing commitment."
+python scripts/moves_cli.py study practice.sqlite rollback week-1 move-02 --by learner --action "Removed the prepared card." --reference "Synthetic notebook 2"
+python scripts/moves_cli.py study practice.sqlite review week-1 move-02 retire --by reviewer --reason "The stop outweighed the possible benefit."
+python scripts/moves_cli.py study practice.sqlite compare week-1
+python scripts/moves_cli.py study practice.sqlite revise week-1 week-2 examples/study-design.json --reason "Repeat the cue trial on a different fictional week."
+python scripts/moves_cli.py study practice.sqlite dossier --output practice-decisions.json
+```
+
+The first round uses five reported minutes of thirty reserved. The cue trial
+has one measurement and a recorded decision to test again. The prepared-card
+trial has zero measurements, a stop, and a recorded rollback. Its latest
+value is null. The second round begins with a reference to the first and an
+empty trial list. Open the JSON dossier to inspect both rounds, the original
+plan, and every checkpoint. The evidence fixture is synthetic.
+
+## Portfolio operations and acceptance
+
+The following behaviors are covered by the real-process
+[acceptance suite](../tests/test_study.py).
+
+| User operation | Observable result |
+| --- | --- |
+| Import a measured plan | The workspace retains the full validated plan under its digest even if the source file changes. |
+| Preregister a comparison | The question, measurement method, minimum number of measurements, capacity, and exposure ceiling are fixed for the round. |
+| Reserve a rollout budget | Allocate known moves, resize reservations, or use `unallocate ROUND MOVE` before the first start or review. Collective and card-specific caps apply. |
+| Open a trial | A named owner reports elapsed start delay. The active-trial ceiling, participant consent reference where needed, and current source review for a high-stakes plan gate admission. |
+| Capture evidence | Each attributed observation has a unique per-trial ID and a source reference. A successful retry of the identical record leaves the revision unchanged. |
+| Stop and unwind | Explicit stops, time ceilings, consent withdrawal, and declared stop conditions retain their cause. A stopped trial occupies capacity until someone records the actual rollback and its reference. |
+| Review a trial | Record the reviewer, disposition, and rationale. Advancing requires sufficient measured checkpoints, a latest value meeting the directional target, and a trial free of stops. |
+| Compare trials | Inspect every baseline, target, measured count, effort, stop, and decision. Raw values are paired only when both trials have measurements and matching declared metrics and directions. |
+| Design the next round | After every reservation has a decision, create one successor with its own design and rationale. Use `revise ... --plan revised-plan.json` for a new snapshot. |
+| Export a decision dossier | A new JSON file contains full plan revisions, design lineage, arm-level evidence and decisions, and side-by-side comparisons. An existing output is protected. |
+
+## Enter observations and decisions
+
+Copy [the evidence example](../examples/study-evidence.json) for each checkpoint.
+Use cumulative active minutes and elapsed hours since that trial opened. An
+`observed_value` of zero is measured. Use null for a missing measurement.
+The latest checkpoint governs the decision, including when it reports a
+missing value. A repeated observation ID with changed content fails. Each
+ID should describe one actual checkpoint. Counts do not establish independence.
+
+Source references are inert text. Use an opaque notebook or record identifier
+when personal details are unnecessary. For a participant trial, supply
+`start ... --consent REFERENCE` and record `consent_confirmed` at each
+checkpoint. For a high-stakes plan, supply `--verification REFERENCE` for
+the human review. The CLI never opens a source, verifies a person, obtains
+consent, or schedules an activity. Delay and observation timing are reported
+by the operator.
+
+An overrun is evidence. Record actual usage even if it exceeds the reservation.
+The trial stops, and the consumed time must fit alongside outstanding
+reservations before another trial opens. An unstarted reservation can be
+retired if its time is no longer available. Decisions are `advance` (consider
+another bounded test), `iterate` (redesign), and `retire` (end this trial).
+A stopped trial needs a recorded rollback before review and cannot advance.
+Raw metrics and matching labels alone cannot establish efficacy.
+
+## Migration and recovery
+
+Package 2.0.0 adds the optional study workflow. Existing v0.1 and v0.2 plan
+JSON, prior handoffs, and the separately installed Markdown skill keep their
+own format versions. To bring an older v0.1 plan into a study, fill its
+missing measurements and use the existing `experiments-draft` and `promote`
+commands. See the [local workflow](local-workflow.md). Previously exported
+handoffs can still be reopened through `unpack-handoff`. Their observation
+records lack the study's per-trial source and observer fields. Keep the
+original history and identify any observations you explicitly transcribe.
+
+Resume with `study WORKSPACE dossier`. SQLite commits each command atomically.
+Add `--expected N` between the workspace name and the command when a write
+depends on a particular revision. A conflict leaves the workspace intact.
+The dossier is a review artifact. To back up a workspace for further editing,
+close the CLI and copy the SQLite database after a successful read. Use a
+trusted local filesystem that supports SQLite locks and hard links. The data
+is stored in plaintext. A workspace can contain up to 16 MiB of canonical
+JSON state. Start enough below that limit to retain space for closing reviews,
+and keep input files and the database backed up.
