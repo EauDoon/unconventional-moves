@@ -49,6 +49,25 @@ To see the answer shape before installing, read the
 against that shape, run `python scripts/validate_response.py response.md`.
 [Install and invoke](#install-and-invoke) covers upgrades and the manual copy.
 
+## Run and review a portfolio study
+
+Package 2.0.0 adds a local workspace for a series of bounded experiments.
+Import an existing v0.2 plan, preregister the comparison, reserve each move's
+time, and record trials from separate CLI sessions. A reviewed round supplies
+the evidence and rationale for its successor.
+
+```sh
+python scripts/moves_cli.py study practice.sqlite init examples/bounded-plan.json
+python scripts/moves_cli.py study practice.sqlite design week-1 examples/study-design.json
+python scripts/moves_cli.py study practice.sqlite allocate week-1 move-01 10
+```
+
+The installed skill can also draft the round design and evidence records when
+you ask it to follow several experiments over time. The CLI saves the study.
+
+Continue through observations, rollback, review, and export in the
+[complete portfolio study and migration guide](docs/portfolio-study.md).
+
 ## Explore the experiment atlas
 
 Open [docs/experiment-atlas.html](docs/experiment-atlas.html) in a browser from a checkout

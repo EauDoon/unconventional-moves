@@ -1,0 +1,345 @@
+"""Offline portfolio trials, bounded by the design recorded before the first trial opens."""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import stat
+import sys
+import tempfile
+from contextlib import closing
+from itertools import combinations
+from pathlib import Path
+
+try:
+    from . import moves
+except ImportError:
+    import moves
+
+
+APP_ID = 0x554D5332
+STORE_VERSION = 1
+MAX_STATE = 16 * 1024 * 1024
+LIMITATION = ("Observations, identities, consent and sources are self-reported. "
+              "A recorded decision offers no evidence of causality or authority to act.")
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def label(value, name):
+    require(isinstance(value, str) and len(value) <= 2048 and moves.has_visible_text(value),
+            f"{name} must contain visible text, up to 2048 characters")
+    return value
+
+
+def integer(value, name, low, high):
+    require(type(value) is int and low <= value <= high,
+            f"{name} must be an integer between {low} and {high}")
+    return value
+
+
+def fields(value, keys, name):
+    require(isinstance(value, dict) and set(value) == set(keys.split()),
+            f"{name} requires exactly these fields: {keys}")
+
+
+def snapshot(state, path):
+    plan = moves.read_plan(path)
+    moves.selected_move(plan)
+    digest = moves.plan_digest(plan)
+    state["plans"][digest] = plan
+    return digest
+
+
+def payload(state):
+    encoded = moves.canonical_json(state)
+    require(len(encoded) <= MAX_STATE, "portfolio workspace exceeds 16 MiB")
+    return encoded
+
+
+def create_workspace(path, plan):
+    state = {"plans": {}, "rounds": {}}
+    state["initial_plan"] = snapshot(state, plan)
+    fd, name = tempfile.mkstemp(prefix=".moves-study-", dir=path.parent)
+    os.close(fd)
+    try:
+        with closing(sqlite3.connect(name)) as db, db:
+            db.execute(f"PRAGMA application_id = {APP_ID}")
+            db.execute(f"PRAGMA user_version = {STORE_VERSION}")
+            db.execute("CREATE TABLE workspace (id INTEGER PRIMARY KEY CHECK(id=1), "
+                       "revision INTEGER NOT NULL, state TEXT NOT NULL)")
+            db.execute("INSERT INTO workspace VALUES (1, 1, ?)", (payload(state),))
+        # Publish the complete database only if the destination is still absent.
+        os.link(name, path)
+    finally:
+        os.unlink(name)
+    return {"revision": 1, "plan_sha256": state["initial_plan"]}
+
+
+def round_for(state, key):
+    require(key in state["rounds"], "unknown round")
+    return state["rounds"][key]
+
+
+def design(state, args):
+    key = label(args.round, "round")
+    require(key not in state["rounds"], "round already exists")
+    spec = moves.read_json_file(args.design)
+    fields(spec, "question method min_measurements max_minutes max_active exposure", "design")
+    for name in ("question", "method"):
+        label(spec[name], name)
+    integer(spec["min_measurements"], "min_measurements", 1, 100)
+    integer(spec["max_minutes"], "max_minutes", 1, 7 * 2880)
+    integer(spec["max_active"], "max_active", 1, 7)
+    require(spec["exposure"] in ("self_only", "consenting_participants"), "unknown exposure policy")
+    parent = getattr(args, "parent", None)
+    reason = None
+    if parent is None:
+        require(not state["rounds"], "use revise to link subsequent rounds to a reviewed round")
+        digest = state["initial_plan"]
+    else:
+        previous = round_for(state, parent)
+        require(all(r["parent"] != parent for r in state["rounds"].values()),
+                "this round already has a successor")
+        require(previous["trials"] and all(t["review"] for t in previous["trials"].values()),
+                "review all parent trials before revising")
+        reason = label(args.reason, "revision rationale")
+        digest = snapshot(state, args.plan) if args.plan else previous["plan_sha256"]
+    state["rounds"][key] = {"plan_sha256": digest, "design": spec, "trials": {},
+                            "frozen": False, "parent": parent, "revision_reason": reason}
+    return {"round": key, "plan_sha256": digest, "parent": parent}
+
+
+def allocate(rnd, move, args):
+    require(not rnd["frozen"], "allocations are frozen after the first trial starts")
+    cap = integer(args.minutes, "allocation", 1, move["experiment"]["max_minutes"])
+    require(rnd["design"]["exposure"] != "self_only" or move["experiment"]["exposure"] == "self_only",
+            "participant exposure exceeds round policy")
+    reserved = sum(t["minutes"] for k, t in rnd["trials"].items() if k != args.move)
+    require(reserved + cap <= rnd["design"]["max_minutes"], "allocation exceeds round budget")
+    rnd["trials"][args.move] = {"minutes": cap, "status": "allocated", "start": None, "evidence": [],
+                                "stop": None, "rollback": None, "review": None}
+    return {"move": args.move, "reserved": cap, "round_remaining": rnd["design"]["max_minutes"] - reserved - cap}
+
+
+def start(rnd, plan, move, trial, args):
+    require(trial["status"] == "allocated", "only an allocated trial can start")
+    # A stopped trial still occupies capacity until its rollback is recorded.
+    occupied = sum(t["status"] in ("active", "stopped") for t in rnd["trials"].values())
+    require(occupied < rnd["design"]["max_active"], "round active-trial limit reached")
+    committed = 0
+    for other in rnd["trials"].values():
+        actual = other["evidence"][-1]["active_minutes"] if other["evidence"] else 0
+        if other["status"] in ("active", "stopped", "allocated"):
+            actual = max(actual, other["minutes"])
+        committed += actual
+    require(committed <= rnd["design"]["max_minutes"], "recorded overrun leaves insufficient budget")
+    owner = label(args.owner, "trial owner")
+    if move["experiment"]["exposure"] == "consenting_participants":
+        label(args.consent, "participant consent reference")
+    if plan["high_stakes"]:
+        label(args.verification, "current source review reference")
+    delay = integer(args.after_hours, "hours since round opened", 0, move["experiment"]["start_within_hours"])
+    if args.consent is not None:
+        label(args.consent, "consent reference")
+    if args.verification is not None:
+        label(args.verification, "verification reference")
+    rnd["frozen"] = True
+    trial["start"] = {"owner": owner, "consent_reference": args.consent,
+                      "source_review_reference": args.verification, "after_hours": delay}
+    trial["status"] = "active"
+
+
+def observe(rnd, plan, move, trial, path):
+    entry = moves.read_json_file(path)
+    fields(entry, "id observer source observed_value elapsed_hours active_minutes stop_triggered consent_confirmed notes",
+           "evidence")
+    for name in ("id", "observer", "source", "notes"):
+        label(entry[name], name)
+    for old in trial["evidence"]:
+        if old["id"] == entry["id"]:
+            require(moves.canonical_json(entry) == moves.canonical_json(old), "conflicting evidence ID")
+            return False
+    require(trial["status"] == "active", "evidence intake is closed for this trial")
+    outcome = {k: v for k, v in entry.items() if k not in ("id", "observer", "source")}
+    outcome.update(contract_version="unconventional-moves/outcome-v0.1",
+                   plan_sha256=rnd["plan_sha256"], move_id=move["id"])
+    report = moves.evaluate_outcome(plan, outcome, move_id=move["id"])
+    if trial["evidence"]:
+        previous = trial["evidence"][-1]
+        require(all(entry[key] >= previous[key] for key in ("elapsed_hours", "active_minutes")),
+                "cumulative hours and minutes cannot decrease")
+    reasons = list(report["reasons"])
+    if entry["active_minutes"] >= trial["minutes"]:
+        reasons.append("allocated_minutes_reached")
+    trial["evidence"].append(entry)
+    if reasons:
+        trial["status"] = "stopped"
+        trial["stop"] = {"reasons": reasons, "source": entry["id"]}
+    return True
+
+
+def result_for(trial, move):
+    entries = trial["evidence"]
+    latest = entries[-1]["observed_value"] if entries else None
+    card = move["experiment"]
+    measured = sum(entry["observed_value"] is not None for entry in entries)
+    met = moves.target_reached(card, latest)
+    return {"move": move["id"], "title": move["title"], "metric": card["metric"], "direction": card["direction"],
+            "baseline": card["baseline"], "target": card["target"], "latest": latest, "target_met": met,
+            "measurements": measured, "observations": len(entries), "minutes_reserved": trial["minutes"],
+            "minutes_used": entries[-1]["active_minutes"] if entries else 0, "status": trial["status"],
+            "stop": trial["stop"], "decision": trial["review"]}
+
+
+def compare(state, rnd):
+    plan = state["plans"][rnd["plan_sha256"]]
+    trials = rnd["trials"]
+    rows = [result_for(trials[m["id"]], m) for m in plan["moves"] if m["id"] in trials]
+    pairs = []
+    for left, right in combinations(rows, 2):
+        matched = left["metric"] == right["metric"] and left["direction"] == right["direction"]
+        both = left["latest"] is not None and right["latest"] is not None
+        pairs.append({"moves": [left["move"], right["move"]], "matched_declared_metric": matched,
+                      "observed_values": [left["latest"], right["latest"]] if matched and both else None})
+    return {"question": rnd["design"]["question"], "method": rnd["design"]["method"],
+            "min_measurements": rnd["design"]["min_measurements"], "trials": rows, "pairs": pairs,
+            "round_budget": rnd["design"]["max_minutes"], "minutes_used": sum(r["minutes_used"] for r in rows),
+            "limitation": LIMITATION}
+
+
+def edit(state, args):
+    op = args.operation
+    if op in ("design", "revise"):
+        return design(state, args), True
+    rnd = round_for(state, args.round)
+    plan = state["plans"][rnd["plan_sha256"]]
+    move = moves.move_by_id(plan, args.move)
+    if op == "allocate":
+        return allocate(rnd, move, args), True
+    trial = rnd["trials"].get(args.move)
+    require(trial is not None, "allocate this move first")
+    changed = True
+    if op == "unallocate":
+        require(not rnd["frozen"], "allocation changes are frozen")
+        del rnd["trials"][args.move]
+        return {"round": args.round, "released": args.move, "minutes": trial["minutes"]}, True
+    if op == "start":
+        start(rnd, plan, move, trial, args)
+    elif op == "observe":
+        changed = observe(rnd, plan, move, trial, args.evidence)
+    elif op == "stop":
+        require(trial["status"] == "active", "only an active trial can stop")
+        trial["stop"] = {"reasons": [label(args.reason, "stop reason")], "source": "manual"}
+        trial["status"] = "stopped"
+    elif op == "rollback":
+        require(trial["status"] == "stopped", "rollback requires a stopped trial")
+        trial["rollback"] = {"by": label(args.by, "rollback owner"), "action": label(args.action, "actual rollback"),
+                             "reference": label(args.reference, "rollback reference")}
+        trial["status"] = "rolled_back"
+    elif op == "review":
+        require(trial["status"] in ("allocated", "active", "rolled_back"), "trial is closed or rollback is pending")
+        if trial["status"] == "allocated":
+            require(args.decision == "retire", "an unstarted trial can only be retired")
+        if args.decision == "advance":
+            result = result_for(trial, move)
+            require(trial["stop"] is None and result["target_met"] and
+                    result["measurements"] >= rnd["design"]["min_measurements"],
+                    "advance requires sufficient measurements, latest target met, and no stop")
+        trial["review"] = {"by": label(args.by, "reviewer"), "decision": args.decision,
+                           "reason": label(args.reason, "decision rationale")}
+        trial["status"] = "reviewed"
+        rnd["frozen"] = True
+    return {"round": args.round, "move": args.move, "status": trial["status"],
+            "observations": len(trial["evidence"])}, changed
+
+
+def operate(args):
+    path = args.workspace
+    if args.operation == "init":
+        require(args.expected is None, "init creates a new workspace and accepts no expected revision")
+        return create_workspace(path, args.plan)
+    require(stat.S_ISREG(path.lstat().st_mode), "workspace must be a regular local database")
+    reading = args.operation in ("dossier", "compare")
+    uri = path.resolve().as_uri() + ("?mode=ro" if reading else "?mode=rw")
+    with closing(sqlite3.connect(uri, uri=True, timeout=10)) as db, db:
+        db.execute("PRAGMA trusted_schema=OFF")
+        require(db.execute("PRAGMA application_id").fetchone()[0] == APP_ID and
+                db.execute("PRAGMA user_version").fetchone()[0] == STORE_VERSION,
+                "unsupported portfolio workspace")
+        db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 2 * MAX_STATE)
+        db.execute("BEGIN" if reading else "BEGIN IMMEDIATE")
+        row = db.execute("SELECT revision,state FROM workspace WHERE id=1").fetchone()
+        require(row is not None and isinstance(row[1], str) and len(row[1]) <= MAX_STATE, "invalid workspace")
+        revision, raw = row
+        state = json.loads(raw)
+        if args.expected is not None:
+            require(args.expected == revision, f"workspace revision changed to {revision}")
+        if args.operation == "dossier":
+            return {"format": "unconventional-moves/study-dossier-v1", "revision": revision,
+                    "plans": state["plans"], "rounds": state["rounds"],
+                    "comparisons": {k: compare(state, r) for k, r in state["rounds"].items()}, "limitation": LIMITATION}
+        if args.operation == "compare":
+            return {"revision": revision, **compare(state, round_for(state, args.round))}
+        result, changed = edit(state, args)
+        if changed:
+            revision += 1
+            db.execute("UPDATE workspace SET state=?, revision=? WHERE id=1", (payload(state), revision))
+        return {"revision": revision, **result}
+
+
+def register(commands):
+    parser = commands.add_parser("study", help="Run an offline portfolio study across measured moves and rounds")
+    parser.add_argument("workspace", type=Path, help="local SQLite workspace file")
+    parser.add_argument("--expected", type=int, help="require this workspace revision before proceeding")
+    subs = parser.add_subparsers(dest="operation", required=True)
+    init = subs.add_parser("init", help="create a workspace from a validated v0.2 plan")
+    init.add_argument("plan", type=Path)
+    for name, help_text in (("design", "preregister the first round"), ("revise", "design a successor to a reviewed round")):
+        p = subs.add_parser(name, help=help_text)
+        if name == "revise":
+            p.add_argument("parent")
+            p.add_argument("--reason", required=True)
+            p.add_argument("--plan", type=Path, help="optional replacement v0.2 plan")
+        p.add_argument("round")
+        p.add_argument("design", type=Path)
+    for name, help_text in (("allocate", "reserve minutes for a move"), ("unallocate", "release a draft reservation"),
+                            ("start", "record opening a trial"),
+                            ("observe", "record a sourced checkpoint"), ("stop", "halt an active trial"),
+                            ("rollback", "record how a stopped trial was unwound"), ("review", "record a human decision")):
+        p = subs.add_parser(name, help=help_text)
+        p.add_argument("round")
+        p.add_argument("move")
+        if name == "allocate":
+            p.add_argument("minutes", type=int)
+        elif name == "start":
+            p.add_argument("--owner", required=True)
+            p.add_argument("--after-hours", type=int, required=True, help="reported delay since round opening")
+            p.add_argument("--consent", help="reference for declared participant consent")
+            p.add_argument("--verification", help="current source review reference for high-stakes plans")
+        elif name == "observe":
+            p.add_argument("evidence", type=Path)
+        elif name == "stop":
+            p.add_argument("--reason", required=True)
+        elif name == "rollback":
+            for key in ("by", "action", "reference"):
+                p.add_argument("--" + key, required=True)
+        elif name == "review":
+            p.add_argument("decision", choices=("advance", "iterate", "retire"))
+            p.add_argument("--by", required=True)
+            p.add_argument("--reason", required=True)
+    subs.add_parser("compare", help="compare recorded trials within one round").add_argument("round")
+    subs.add_parser("dossier", help="export all round designs, evidence, comparisons and decisions").add_argument("--output", type=Path)
+
+
+def run(args):
+    try:
+        report = operate(args)
+        moves.emit(json.dumps(report, indent=2, ensure_ascii=True, allow_nan=False), getattr(args, "output", None))
+    except (sqlite3.Error, OSError, UnicodeError, ValueError, OverflowError, RecursionError, KeyError, TypeError) as exc:
+        print("FAIL " + json.dumps(str(exc), ensure_ascii=True)[1:-1], file=sys.stderr)
+        return 1
+    return 0

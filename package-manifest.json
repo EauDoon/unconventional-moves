@@ -10,6 +10,7 @@
   "docs/experiment-atlas.html",
   "docs/experiment-contract.md",
   "docs/local-workflow.md",
+  "docs/portfolio-study.md",
   "docs/release-notes-v0.1.0.md",
   "docs/release-notes-v0.2.0.md",
   "docs/resuming-handoffs.md",
@@ -50,6 +51,8 @@
   "examples/portfolio-rules.json",
   "examples/promote-experiments.json",
   "examples/replay-handoff.py",
+  "examples/study-design.json",
+  "examples/study-evidence.json",
   "package-manifest.json",
   "schemas/moves-v0.2.schema.json",
   "schemas/moves.schema.json",
@@ -60,6 +63,7 @@
   "scripts/moves_cli.py",
   "scripts/package.py",
   "scripts/portfolio.py",
+  "scripts/study.py",
   "scripts/validate.py",
   "scripts/validate_plan.py",
   "scripts/validate_response.py",
@@ -91,6 +95,7 @@
   "tests/test_promote.py",
   "tests/test_response.py",
   "tests/test_review_desk.py",
+  "tests/test_study.py",
   "tests/test_validate.py",
   "tests/test_workflow.py"
 ]
