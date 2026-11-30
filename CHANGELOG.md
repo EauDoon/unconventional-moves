@@ -9,6 +9,16 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-11-30
+
+### Added
+
+- Save a schedule for one move in adjacent rounds and compare corrected readings at exact elapsed hours. Reports retain the raw evidence, gaps, ties, stops, incompatible declarations and observations outside the schedule. The [worked comparison](docs/matched-checkpoints.md) starts from an independently checked historical reconciliation.
+
+### Fixed
+
+- Study observation intake and portable imports now reject decimal literals that would silently change when stored. This prevents two distinct reported times from becoming a false checkpoint match. Corrections and study plan intake apply the same numerical contract. Existing canonical archives remain readable.
+
 ## [2.3.0] - 2026-11-30
 
 ### Added

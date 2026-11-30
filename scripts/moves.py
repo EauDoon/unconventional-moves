@@ -34,8 +34,8 @@ except ImportError:
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def read_plan(path: Path) -> dict:
-    plan = read_json_file(path)
+def read_plan(path: Path, *, exact_numbers: bool = False) -> dict:
+    plan = read_json_file(path, exact_numbers=exact_numbers)
     failures = validate_plan_data(plan)
     if failures:
         raise ValueError("Invalid plan: " + "; ".join(failures))

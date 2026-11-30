@@ -11,7 +11,7 @@ import stat
 import re
 import sys
 import unicodedata
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -109,13 +109,25 @@ def _reject_constant(value: str) -> None:
     raise ValueError(f"non-standard JSON constant: {value}")
 
 
-def load_plan_json(raw: str, *, max_bytes: int = MAX_PLAN_BYTES) -> object:
+def stored_float(raw: str) -> float:
+    """Accept a decimal token only when JSON storage preserves its declared decimal value."""
+    value = float(raw)
+    try:
+        if math.isfinite(value) and Decimal(raw) == Decimal(str(value)):
+            return value
+    except InvalidOperation:
+        pass
+    raise ValueError("decimal cannot be stored without changing its value")
+
+
+def load_plan_json(raw: str, *, max_bytes: int = MAX_PLAN_BYTES, exact_numbers: bool = False) -> object:
     if not isinstance(raw, str):
         raise ValueError("JSON input must be text")
     if len(raw.encode("utf-8")) > max_bytes:
         raise ValueError(f"plan exceeds {max_bytes} bytes")
     try:
-        data = json.loads(raw, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+        data = json.loads(raw, object_pairs_hook=_unique_object, parse_constant=_reject_constant,
+                          parse_float=stored_float if exact_numbers else float)
     except RecursionError as exc:
         raise ValueError("JSON nesting is too deep") from exc
     pending = [(data, 0)]
@@ -149,8 +161,8 @@ def read_regular_bytes(path: Path, max_bytes: int) -> bytes:
     return raw
 
 
-def read_json_file(path: Path) -> object:
-    return load_plan_json(read_regular_bytes(path, MAX_PLAN_BYTES).decode("utf-8"))
+def read_json_file(path: Path, *, exact_numbers: bool = False) -> object:
+    return load_plan_json(read_regular_bytes(path, MAX_PLAN_BYTES).decode("utf-8"), exact_numbers=exact_numbers)
 
 
 EXPERIMENT_FIELDS = {"hypothesis", "metric", "baseline", "target", "direction", "start_within_hours", "duration_hours", "max_minutes", "exposure", "rollback"}

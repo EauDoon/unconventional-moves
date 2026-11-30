@@ -169,7 +169,7 @@ def read_archive(source, expected):
     raw = read_regular_bytes(source, limit)
     study.require(hmac.compare_digest(hashlib.sha256(raw).hexdigest(), expected.lower()),
                   "archive digest differs from the supplied receipt")
-    data = load_plan_json(raw.decode("utf-8"), max_bytes=limit)
+    data = load_plan_json(raw.decode("utf-8"), max_bytes=limit, exact_numbers=True)
     study.fields(data, "format revision state", "archive")
     study.require(data["format"] in (FORMAT, LINEAGE_FORMAT), "unsupported archive format")
     validate_state(data["state"], data["revision"])
