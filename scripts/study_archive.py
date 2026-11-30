@@ -10,15 +10,17 @@ from pathlib import Path
 from types import SimpleNamespace
 
 try:
-    from . import moves, study, study_corrections
+    from . import moves, study, study_corrections, study_exchange
     from .validate_plan import load_plan_json, read_regular_bytes, validate_plan_data
 except ImportError:
     import moves
     import study
     import study_corrections
+    import study_exchange
     from validate_plan import load_plan_json, read_regular_bytes, validate_plan_data
 
 FORMAT = "unconventional-moves/study-archive-v1"
+LINEAGE_FORMAT = "unconventional-moves/study-archive-v2"
 MAX_ENVELOPE = 1024
 TRIAL_KEYS = set("minutes status start evidence stop rollback review".split())
 LINEAGE_KEYS = {"amendments", "review_amendment_count", "adjudications"}
@@ -80,8 +82,10 @@ def validate_trial(plan, rnd, move, saved, descendants):
 
 def validate_state(state, revision):
     check = study.require
-    study.integer(revision, "workspace revision", 1, 2**63 - 2)
-    study.fields(state, "initial_plan plans rounds", "study state")
+    study.integer(revision, "workspace revision", 1, study.MAX_REVISION)
+    required = {"initial_plan", "plans", "rounds"}
+    check(isinstance(state, dict) and required <= state.keys() <= required | {"fork", "reconciliations"},
+          "invalid study state fields")
     study.payload(state)
     plans, rounds = state["plans"], state["rounds"]
     check(isinstance(plans, dict) and isinstance(rounds, dict) and isinstance(state["initial_plan"], str)
@@ -135,11 +139,17 @@ def validate_state(state, revision):
         if key in children:
             check(trials and all(t["review"] is not None for t in trials.values()), "successor has an unreviewed parent")
     check(revision >= minimum_revision, "revision predates the recorded actions")
+    study_exchange.validate_history(state, revision)
+
+
+def archive_format(state):
+    return LINEAGE_FORMAT if "fork" in state or "reconciliations" in state else FORMAT
 
 
 def export(state, revision, destination):
     validate_state(state, revision)
-    encoded = (moves.canonical_json({"format": FORMAT, "revision": revision, "state": state}) + "\n").encode("ascii")
+    version = archive_format(state)
+    encoded = (moves.canonical_json({"format": version, "revision": revision, "state": state}) + "\n").encode("ascii")
     fd, temporary = tempfile.mkstemp(prefix=".moves-archive-", dir=destination.parent)
     try:
         with os.fdopen(fd, "wb") as stream:
@@ -149,11 +159,11 @@ def export(state, revision, destination):
         os.link(temporary, destination)
     finally:
         os.unlink(temporary)
-    return {"format": FORMAT, "revision": revision, "sha256": hashlib.sha256(encoded).hexdigest(),
+    return {"format": version, "revision": revision, "sha256": hashlib.sha256(encoded).hexdigest(),
             "bytes": len(encoded)}
 
 
-def restore(destination, source, expected):
+def read_archive(source, expected):
     study.require(re.fullmatch("[0-9a-fA-F]{64}", expected), "supply the 64-character SHA-256 archive receipt")
     limit = study.MAX_STATE + MAX_ENVELOPE
     raw = read_regular_bytes(source, limit)
@@ -161,8 +171,14 @@ def restore(destination, source, expected):
                   "archive digest differs from the supplied receipt")
     data = load_plan_json(raw.decode("utf-8"), max_bytes=limit)
     study.fields(data, "format revision state", "archive")
-    study.require(data["format"] == FORMAT, "unsupported archive format")
+    study.require(data["format"] in (FORMAT, LINEAGE_FORMAT), "unsupported archive format")
     validate_state(data["state"], data["revision"])
+    study.require(data["format"] == archive_format(data["state"]), "archive format disagrees with its lineage")
+    return data
+
+
+def restore(destination, source, expected):
+    data = read_archive(source, expected)
     return study.publish_workspace(destination, data["state"], data["revision"])
 
 

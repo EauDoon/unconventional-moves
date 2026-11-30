@@ -69,6 +69,9 @@ Continue through observations, rollback, review, and export in the
 [complete portfolio study and migration guide](docs/portfolio-study.md).
 To move an editable workspace, correct a reported measurement, or reassess a
 decision in its original context, see [recovery and corrections](docs/portable-studies.md).
+Two reviewers can also fork the same archive, work independently, and join
+their corrections with a record of both original positions. Follow the
+[two-reviewer example](docs/reconcile-studies.md).
 
 ## Explore the experiment atlas
 

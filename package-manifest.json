@@ -12,6 +12,7 @@
   "docs/local-workflow.md",
   "docs/portable-studies.md",
   "docs/portfolio-study.md",
+  "docs/reconcile-studies.md",
   "docs/release-notes-v0.1.0.md",
   "docs/release-notes-v0.2.0.md",
   "docs/resuming-handoffs.md",
@@ -67,6 +68,8 @@
   "scripts/study.py",
   "scripts/study_archive.py",
   "scripts/study_corrections.py",
+  "scripts/study_exchange.py",
+  "scripts/study_merge.py",
   "scripts/validate.py",
   "scripts/validate_plan.py",
   "scripts/validate_response.py",
@@ -101,6 +104,7 @@
   "tests/test_study.py",
   "tests/test_study_archive.py",
   "tests/test_study_corrections.py",
+  "tests/test_study_reconcile.py",
   "tests/test_validate.py",
   "tests/test_workflow.py"
 ]

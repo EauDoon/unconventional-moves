@@ -258,6 +258,9 @@ class StudyTests(unittest.TestCase):
         for word in ("archive --output", "--sha256", "`correct`", "`adjudicate`"):
             self.assertIn(word, followup)
         self.assertTrue((package / "docs/portable-studies.md").is_file())
+        for command in ("`fork`", "`reconcile-plan`", "`reconcile`"):
+            self.assertIn(command, followup)
+        self.assertTrue((package / "docs/reconcile-studies.md").is_file())
 
     def test_manual_stop_retains_reason_and_blocks_expansion(self):
         self.setup_round()
