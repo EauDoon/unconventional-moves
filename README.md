@@ -381,3 +381,36 @@ does not verify private claims or replace qualified professional review.
 
 EauDoon directed, reviewed, and takes responsibility for the result. This is an
 independent community project, released under the [MIT License](LICENSE).
+
+## Explore resource-constrained alternatives
+
+```sh
+python scripts/moves_cli.py portfolio examples/bounded-plan.json --rules examples/portfolio-rules.json
+```
+
+This optional v0.2 analysis evaluates every nonempty subset of a plan's five to
+seven moves. It does **not** alter which move is selected. It answers a narrower
+question: which combinations could fit the declared resource bounds, if a
+person later wanted to consider them? The example rules cover these decisions:
+
+1. Cap total active minutes across the set, treating each declared ceiling as used.
+2. Bound the number of moves in the set.
+3. Keep a minimum number of distinct normalized mechanism labels.
+4. Restrict exposure to self-only or allow declared participant involvement.
+5. Limit each experiment's latest start plus duration; this is not a joint schedule.
+6. Require specific move IDs, or exclude unavailable alternatives.
+7. Declare pairs that cannot be combined even if they individually fit.
+8. List eligible sets, the selected move's presence, and unused minutes.
+9. Inspect the breadth-versus-effort frontier without imposing utility scores.
+10. Find minimum-effort witnesses for each breadth level and the extra budget needed.
+11. Diagnose empty results with overlapping exclusion counts and isolated blockers.
+12. Check which moves always occur and which pairs can coexist under all constraints.
+13. Identify inclusion-minimal feasible sets; extra moves are never assumed beneficial.
+14. Inspect one-for-one substitutions between feasible sets and their effort deltas.
+15. Compare the minimum effort with or without the declared selection at matched breadth; an absent comparison stays null.
+
+Only `max_minutes` is required. Omitted constraints allow 1 to all moves, at
+least one mechanism, self-only exposure and an individual finish within 96
+hours. See the example file for all keys. A label match is not evidence that
+mechanisms are equivalent; a fit is not a finding of efficacy, consent or
+operational feasibility. Add `--output NEW.json` to preserve a report.

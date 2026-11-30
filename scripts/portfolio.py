@@ -1,0 +1,151 @@
+"""Enumerate bounded experiment combinations without changing the selected move."""
+from __future__ import annotations
+
+from collections import Counter
+from itertools import combinations
+import unicodedata
+
+
+def normalized(label):
+    return " ".join(unicodedata.normalize("NFKC", label).casefold().split())
+
+
+def _rules(raw, ids):
+    if not isinstance(raw, dict):
+        raise ValueError("portfolio rules must be an object")
+    allowed = {"max_minutes", "min_moves", "max_moves", "min_mechanisms", "exposure",
+               "max_finish_hours", "required", "excluded", "incompatible"}
+    if raw.keys() - allowed:
+        raise ValueError("unrecognized portfolio rule")
+    def integer(key, default, low, high):
+        value = raw.get(key, default)
+        if type(value) is not int or not low <= value <= high:
+            raise ValueError(f"{key} must be an integer from {low} to {high}")
+        return value
+    def checked_ids(key):
+        values = raw.get(key, [])
+        if (not isinstance(values, list) or len(values)>len(ids)
+                or any(type(v) is not str or v not in ids for v in values)
+                or len(set(values)) != len(values)):
+            raise ValueError(f"{key} must contain unique, known move IDs")
+        return sorted(values)
+    minimum = integer("min_moves", 1, 1, len(ids))
+    incompatible = raw.get("incompatible", [])
+    if not isinstance(incompatible, list) or len(incompatible) > len(ids)*(len(ids)-1)//2:
+        raise ValueError("incompatible must be a list of unique pairs")
+    pairs = set()
+    for pair in incompatible:
+        if (not isinstance(pair, list) or len(pair) != 2 or
+                any(type(v) is not str or v not in ids for v in pair) or pair[0] == pair[1]):
+            raise ValueError("incompatible pairs must name two different known IDs")
+        key = tuple(sorted(pair))
+        if key in pairs:
+            raise ValueError("duplicate incompatible pair")
+        pairs.add(key)
+    exposure = raw.get("exposure", "self_only")
+    if exposure not in ("self_only","consenting_participants"):
+        raise ValueError("exposure must be self_only or consenting_participants")
+    required, excluded = checked_ids("required"), checked_ids("excluded")
+    if set(required) & set(excluded):
+        raise ValueError("the same move is both required and excluded")
+    return {"max_minutes": integer("max_minutes", None, 0, 7*2880),
+            "min_moves": minimum, "max_moves": integer("max_moves",len(ids),minimum,len(ids)),
+            "min_mechanisms": integer("min_mechanisms",1,1,len(ids)), "exposure": exposure,
+            "max_finish_hours": integer("max_finish_hours",96,1,96),
+            "required": required, "excluded": excluded, "incompatible": [list(p) for p in sorted(pairs)]}
+
+
+def _alternative_diagnostics(feasible, move_ids, selected):
+    """Describe feasible-set structure without relaxing a constraint or picking a winner."""
+    memberships = [set(row["ids"]) for row in feasible]
+    participation = [
+        {"move_id": move_id, "feasible_sets": sum(move_id in ids for ids in memberships)}
+        for move_id in move_ids
+    ]
+    pair_counts = [
+        {"pair": [left, right], "feasible_sets": sum({left, right} <= ids for ids in memberships)}
+        for left, right in combinations(move_ids, 2)
+    ]
+    # An inclusion-minimal feasible set has no proper feasible subset.
+    minimal = [row["ids"] for row, ids in zip(feasible, memberships)
+               if not any(other < ids for other in memberships)]
+    mandatory = sorted(set.intersection(*memberships)) if memberships else []
+    # Keep both witnesses and slack changes for directly interchangeable single moves.
+    swaps = []
+    for i, left in enumerate(memberships):
+        for j in range(i + 1, len(memberships)):
+            right = memberships[j]
+            if len(left) == len(right) and len(left ^ right) == 2:
+                swaps.append({"from_ids": feasible[i]["ids"], "to_ids": feasible[j]["ids"],
+                              "replace": next(iter(left - right)), "with": next(iter(right - left)),
+                              "minute_delta": feasible[j]["active_minutes_ceiling"] - feasible[i]["active_minutes_ceiling"]})
+    # Compare at a matched breadth target so lower effort cannot mean silently dropping a mechanism.
+    selection = []
+    for breadth in sorted({r["distinct_mechanisms"] for r in feasible}):
+        item = {"at_least_mechanisms": breadth}
+        for flag, label in ((True, "with_selected"), (False, "without_selected")):
+            candidates = [r for r in feasible if (selected in r["ids"]) == flag and r["distinct_mechanisms"] >= breadth]
+            cost = min((r["active_minutes_ceiling"] for r in candidates), default=None)
+            item[label] = {"minimum_minutes": cost,
+                           "witnesses": [r["ids"] for r in candidates if r["active_minutes_ceiling"] == cost]}
+        selection.append(item)
+    return {"participation": participation, "pair_coexistence": pair_counts,
+            "mandatory_among_feasible": mandatory, "inclusion_minimal_sets": minimal,
+            "one_move_swaps": swaps, "selection_comparison": selection}
+
+
+def analyze_portfolio(plan, raw_rules):
+    if plan.get("contract_version") != "unconventional-moves/v0.2":
+        raise ValueError("portfolio requires a v0.2 plan with declared experiment bounds")
+    moves = sorted(plan["moves"], key=lambda m:m["id"])
+    rules = _rules(raw_rules, {m["id"] for m in moves})
+    feasible, nonbudget_candidates, exclusions, sole_blockers = [], [], Counter(), Counter()
+    for count in range(1,len(moves)+1):
+        for subset in combinations(moves, count):
+            ids = [m["id"] for m in subset]
+            exp = [m["experiment"] for m in subset]
+            effort = sum(e["max_minutes"] for e in exp)
+            breadth = len({normalized(m["mechanism"]) for m in subset})
+            horizon = max(e["start_within_hours"]+e["duration_hours"] for e in exp)
+            flags = []
+            if not rules["min_moves"] <= count <= rules["max_moves"]: flags.append("move_count")
+            if breadth < rules["min_mechanisms"]: flags.append("mechanism_floor")
+            if not set(rules["required"]) <= set(ids): flags.append("required_missing")
+            if set(rules["excluded"]) & set(ids): flags.append("excluded_present")
+            if any(a in ids and b in ids for a,b in rules["incompatible"]): flags.append("incompatible_pair")
+            if horizon > rules["max_finish_hours"]: flags.append("individual_finish_bound")
+            if rules["exposure"] == "self_only" and any(e["exposure"] != "self_only" for e in exp):
+                flags.append("participant_exposure")
+            row = {"ids":ids, "move_count":count, "distinct_mechanisms":breadth,
+                   "active_minutes_ceiling":effort, "latest_individual_finish_hours":horizon,
+                   "includes_selected":plan["selected_move_id"] in ids}
+            if not flags: nonbudget_candidates.append(row)
+            if effort > rules["max_minutes"]: flags.append("effort_budget")
+            if len(flags) == 1:
+                sole_blockers.update(flags)
+            if flags: exclusions.update(flags)
+            else: feasible.append({**row,"unused_minutes":rules["max_minutes"]-effort})
+
+    # All non-dominated ties survive. No utility weights or estimated effectiveness.
+    def dominates(a,b):
+        return (a["distinct_mechanisms"] >= b["distinct_mechanisms"]
+                and a["active_minutes_ceiling"] <= b["active_minutes_ceiling"]
+                and (a["distinct_mechanisms"] > b["distinct_mechanisms"]
+                     or a["active_minutes_ceiling"] < b["active_minutes_ceiling"]))
+    frontier = [r["ids"] for r in feasible if not any(dominates(s,r) for s in feasible)]
+    breakpoints = []
+    for breadth in sorted({r["distinct_mechanisms"] for r in nonbudget_candidates}):
+        options = [r for r in nonbudget_candidates if r["distinct_mechanisms"] >= breadth]
+        minimum = min(r["active_minutes_ceiling"] for r in options)
+        breakpoints.append({"at_least_mechanisms":breadth,"minimum_minutes":minimum,
+                            "additional_minutes_needed":max(0,minimum-rules["max_minutes"]),
+                            "witnesses":[r["ids"] for r in options if r["active_minutes_ceiling"]==minimum]})
+    return {"format":"unconventional-moves.portfolio/v1", "rules":rules,
+            "examined":2**len(moves)-1,"feasible_count":len(feasible),
+            "feasible":feasible,"frontier":frontier,"budget_breakpoints":breakpoints,
+            "exclusion_counts":dict(sorted(exclusions.items())),
+            "sole_blocker_counts": dict(sorted(sole_blockers.items())),
+            **_alternative_diagnostics(feasible, [m["id"] for m in moves], plan["selected_move_id"]),
+            "limitation":"Alternative planning sets, not a schedule or instructions to run more than the selected move. "
+            "Effort sums declared ceilings. Individual finish bounds do not model interference or shared calendars. "
+            "Exclusion counts overlap. Labels do not establish independent mechanisms, evidence, consent, or safety."}
