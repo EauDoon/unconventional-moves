@@ -67,6 +67,8 @@ you ask it to follow several experiments over time. The CLI saves the study.
 
 Continue through observations, rollback, review, and export in the
 [complete portfolio study and migration guide](docs/portfolio-study.md).
+To move an editable workspace, correct a reported measurement, or reassess a
+decision in its original context, see [recovery and corrections](docs/portable-studies.md).
 
 ## Explore the experiment atlas
 

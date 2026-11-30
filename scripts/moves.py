@@ -249,6 +249,19 @@ def evaluate_outcome(plan: dict, outcome: object, *, move_id: str | None = None)
         raise ValueError("unsupported outcome contract")
     if outcome["plan_sha256"] != plan_digest(plan) or outcome["move_id"] != move["id"]:
         raise ValueError("outcome does not match the current plan revision and selected move; retain old records with their original plan and use observation-draft for this revision")
+    experiment = move["experiment"]
+    reasons = outcome_stop_reasons(experiment, outcome)
+    observed = outcome["observed_value"]
+    target_met = target_reached(experiment, observed)
+    return {"plan_sha256": plan_digest(plan), "move_id": move["id"], "target_met": target_met,
+            "measurement": measurement_context(experiment, observed),
+            "decision": "stop_and_review" if reasons else "review_observation", "reasons": reasons,
+            "source_verification_required": plan["high_stakes"],
+            "limitation": "Self-reported observations do not establish causation or general effectiveness. No result authorizes continuation or expansion."}
+
+
+def outcome_stop_reasons(experiment: dict, outcome: dict) -> list[str]:
+    """Validate a reported measurement and return its binding stop conditions."""
     for field in ("observed_value", "elapsed_hours", "active_minutes"):
         value = outcome[field]
         if value is None and field == "observed_value":
@@ -264,7 +277,6 @@ def evaluate_outcome(plan: dict, outcome: object, *, move_id: str | None = None)
         raise ValueError("outcome notes must describe the observation and limitations")
     if Decimal(str(outcome["active_minutes"])) > Decimal(str(outcome["elapsed_hours"])) * 60:
         raise ValueError("outcome active minutes cannot exceed elapsed time")
-    experiment = move["experiment"]
     reasons = []
     if outcome["stop_triggered"]:
         reasons.append("declared_stop_condition_triggered")
@@ -274,13 +286,7 @@ def evaluate_outcome(plan: dict, outcome: object, *, move_id: str | None = None)
         reasons.append("experiment_window_ended")
     if experiment["exposure"] == "consenting_participants" and not outcome["consent_confirmed"]:
         reasons.append("consent_not_confirmed")
-    observed = outcome["observed_value"]
-    target_met = target_reached(experiment, observed)
-    return {"plan_sha256": plan_digest(plan), "move_id": move["id"], "target_met": target_met,
-            "measurement": measurement_context(experiment, observed),
-            "decision": "stop_and_review" if reasons else "review_observation", "reasons": reasons,
-            "source_verification_required": plan["high_stakes"],
-            "limitation": "Self-reported observations do not establish causation or general effectiveness. No result authorizes continuation or expansion."}
+    return reasons
 
 
 def _exact_precision(*numbers: Decimal) -> int:
