@@ -9,7 +9,12 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-11-30
+
 ### Added
+
+- `moves_cli.py study` manages multi-move portfolio studies. A workspace preserves plan snapshots, preregistered round designs, capacity reservations, controlled trial starts, sourced checkpoints, stop and rollback records, and human decisions. Reviewed rounds can seed successor designs with a new plan revision. Export a dossier to review constraints, evidence, decisions and lineage together.
+- The [portfolio study guide](docs/portfolio-study.md) includes a reproducible two-trial example and migration from older plan contracts. The plan and handoff formats keep their existing versions.
 
 - List move IDs and mechanisms with `index`, read a single declared move with `inspect`, and compare two moves in the same plan with `contrast`. Both plan versions are supported. Version 0.2 comparisons include declared experiment fields.
 - Use `review --format markdown` to export the editorial findings and human review prompts as a worksheet.
@@ -139,7 +144,7 @@ This is the first release since 0.2.0. Archives built from `main` between 2026-0
 - Added high-stakes Sources guidance, JSON schema mode, and a copy-ready worksheet.
 - Added deterministic packaging, checksums, CI, and installation guidance.
 
-[Unreleased]: https://github.com/EauDoon/unconventional-moves/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/EauDoon/unconventional-moves/commits/main/
 [0.4.0]: https://github.com/EauDoon/unconventional-moves/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/EauDoon/unconventional-moves/compare/389dfc63ca09deeef85989a11db87e02b5327de5...v0.3.0
 [0.2.0]: https://github.com/EauDoon/unconventional-moves/compare/72566a4ef515578e912db454088c0c5f988f7968...389dfc63ca09deeef85989a11db87e02b5327de5

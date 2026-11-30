@@ -1,0 +1,11 @@
+{
+  "id": "card-01",
+  "observer": "fictional observer",
+  "source": "synthetic practice card 1",
+  "observed_value": 2,
+  "elapsed_hours": 1,
+  "active_minutes": 5,
+  "stop_triggered": false,
+  "consent_confirmed": false,
+  "notes": "Synthetic cumulative count after the first session. Timing was self-reported."
+}
