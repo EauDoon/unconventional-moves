@@ -255,6 +255,9 @@ class StudyTests(unittest.TestCase):
             self.assertIn("`" + field + "`", followup)
         self.assertIn("python scripts/moves_cli.py study WORKSPACE", followup)
         self.assertTrue((package / "docs/portfolio-study.md").is_file())
+        for word in ("archive --output", "--sha256", "`correct`", "`adjudicate`"):
+            self.assertIn(word, followup)
+        self.assertTrue((package / "docs/portable-studies.md").is_file())
 
     def test_manual_stop_retains_reason_and_blocks_expansion(self):
         self.setup_round()

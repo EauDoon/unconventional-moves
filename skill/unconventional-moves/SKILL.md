@@ -79,3 +79,14 @@ checkout or extracted package. Start with `init PLAN`, then `design ROUND
 DESIGN.json`; `dossier` exports the current record. The full walkthrough
 ships as `docs/portfolio-study.md` in the package. Report a saved change
 only after a command confirms it.
+
+When a user wants to move an editable study, describe `study WORKSPACE
+archive --output FILE`, retain the resulting SHA-256 receipt separately,
+and use `study NEW_WORKSPACE restore FILE --sha256 DIGEST`. A dossier is
+for review. For a mistaken observation, draft a `correct` record identifying
+the round, move, evidence ID, expected and corrected measured values, who
+made the correction, the reason, and a reference. Inspect pending
+adjudications in `compare` before another start or advance. Record the
+reviewer's disposition, reason, reference, and amendment count with
+`adjudicate`. Retain original observations, decisions, stop and rollback
+history. See `docs/portable-studies.md` in the package for a worked recovery.
