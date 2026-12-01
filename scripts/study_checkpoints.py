@@ -70,12 +70,17 @@ def make_plan(state, revision, args):
             "followup_status_at_authoring": protocol["followup_status_at_authoring"]}
 
 
-def read_plan(args):
-    study.require(re.fullmatch("[a-fA-F0-9]{64}", args.sha256), "supply the comparison plan's SHA-256 receipt")
-    raw = read_regular_bytes(args.protocol, MAX_PLAN_BYTES)
+def read_receipted_json(path, expected, name):
+    study.require(isinstance(expected, str) and re.fullmatch("[a-fA-F0-9]{64}", expected),
+                  f"supply the {name}'s SHA-256 receipt")
+    raw = read_regular_bytes(path, MAX_PLAN_BYTES)
     digest = hashlib.sha256(raw).hexdigest()
-    study.require(hmac.compare_digest(digest, args.sha256.lower()), "comparison plan differs from the supplied SHA-256")
-    protocol = load_plan_json(raw.decode("utf-8"))
+    study.require(hmac.compare_digest(digest, expected.lower()), f"{name} differs from the supplied SHA-256")
+    return load_plan_json(raw.decode("utf-8")), digest
+
+
+def read_schedule(path, expected):
+    protocol, digest = read_receipted_json(path, expected, "comparison plan")
     study.fields(protocol, "format reference followup move at_hours bindings authored_revision followup_status_at_authoring",
                  "comparison plan")
     study.require(protocol["format"] == PLAN_FORMAT, "unsupported comparison plan")
@@ -191,7 +196,7 @@ def run(state, revision, args):
     study_archive.validate_state(state, revision)
     if args.operation == "match-plan":
         return make_plan(state, revision, args)
-    protocol, digest = read_plan(args)
+    protocol, digest = read_schedule(args.protocol, args.sha256)
     return matched(state, revision, protocol, digest)
 
 

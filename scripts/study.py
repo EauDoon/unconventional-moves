@@ -14,12 +14,13 @@ from pathlib import Path
 
 try:
     from .validate_plan import stored_float
-    from . import moves, study_archive, study_checkpoints, study_corrections, study_exchange, study_sources
+    from . import moves, study_archive, study_checkpoints, study_corrections, study_effect, study_exchange, study_sources
 except ImportError:
     from validate_plan import stored_float
     import moves
     import study_archive
     import study_checkpoints
+    import study_effect
     import study_corrections
     import study_exchange
     import study_sources
@@ -309,7 +310,8 @@ def operate(args):
         require(args.expected is None, "init creates a new workspace and accepts no expected revision")
         return create_workspace(path, args.plan)
     require(stat.S_ISREG(path.lstat().st_mode), "workspace must be a regular local database")
-    reading = args.operation in ("dossier", "compare", "archive", *study_sources.COMMANDS, *study_checkpoints.COMMANDS)
+    reading = args.operation in ("dossier", "compare", "archive", *study_sources.COMMANDS,
+                                 *study_checkpoints.COMMANDS, *study_effect.COMMANDS)
     uri = path.resolve().as_uri() + ("?mode=ro" if reading else "?mode=rw")
     with closing(sqlite3.connect(uri, uri=True, timeout=10)) as db, db:
         db.execute("PRAGMA trusted_schema=OFF")
@@ -326,6 +328,9 @@ def operate(args):
         require(version == store_version(state), "workspace schema differs from its recorded lineage")
         if args.expected is not None:
             require(args.expected == revision, f"workspace revision changed to {revision}")
+        if args.operation in study_effect.COMMANDS:
+            db.commit()
+            return study_effect.run(state, revision, args)
         if args.operation in study_checkpoints.COMMANDS:
             db.commit()
             return study_checkpoints.run(state, revision, args)
@@ -359,6 +364,7 @@ def register(commands):
     study_exchange.register(subs)
     study_sources.register(subs)
     study_checkpoints.register(subs)
+    study_effect.register(subs)
     study_corrections.register(subs)
     init = subs.add_parser("init", help="create a workspace from a validated v0.2 plan")
     init.add_argument("plan", type=Path)

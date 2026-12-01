@@ -9,6 +9,13 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-01
+
+### Added
+
+- Save the minimum worthwhile change and required number of matched hours against an unopened followup baseline. The practical-effect report bounds the qualifying count across every scheduled hour, preserves correction evidence and blocks conclusions after stops, incompatible conditions or pending adjudication. A [synthetic worked example](docs/practical-effect.md) moves from an unresolved result through a corrected measurement to a stop.
+- Existing 2.4.0 comparison plans and study archives can be reused without migration. The new report checks the retained baseline, schedule and rule receipts.
+
 ## [2.4.0] - 2026-11-30
 
 ### Added
