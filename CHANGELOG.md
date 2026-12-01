@@ -9,6 +9,13 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-01
+
+### Added
+
+- Replay a source return from its pre-import archive, original packet and return bytes, saved CLI receipt and rule inputs. The [historical audit](docs/audit-source-return.md) traces retained, superseded and numerically restored readings and compares the rule before import, at import and now.
+- Archive and workspace formats stay compatible. Existing version 2.6.0 return receipts work directly. A mismatch exits nonzero with a reviewable discrepancy report.
+
 ## [2.6.0] - 2026-12-01
 
 ### Added

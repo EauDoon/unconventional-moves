@@ -142,3 +142,13 @@ Use `evidence-return` with the packet receipt, the original rule inputs and
 the attributed returns to record corrections together. Check any pending
 adjudications before reassessing the result. The package walkthrough is
 `docs/recover-source-readings.md`.
+
+When asked to audit a past source return, gather the archive made immediately
+before import, packet, reader return, successful import receipt, original
+rule, clock schedule and rule baseline. Use the independently retained
+receipt and pre-import archive digests with `audit-return`. Compare the rule
+before import, at import and at the target revision. Trace each imported
+amendment by its cell and ordinal, including later reversals back to the
+same numeric value. If verification fails, report its stage and differing
+paths. Identical manual corrections can reproduce the same history.
+See `docs/audit-source-return.md` in the package.
