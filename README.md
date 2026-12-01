@@ -89,6 +89,8 @@ to find the smallest set of recorded cards that could settle it. Use the
 retained files and see whether later corrections changed its readings.
 Before relying on several apparent successes or failures, [check shared
 source dependence](docs/source-dependence.md) by withholding a notebook or a set of records.
+Use the [source review planner](docs/source-review-plan.md) to see which
+additional checks could support the decision within the reviewer's available effort.
 
 ## Explore the experiment atlas
 

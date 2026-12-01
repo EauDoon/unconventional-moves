@@ -15,7 +15,7 @@ from pathlib import Path
 try:
     from .validate_plan import stored_float
     from . import (moves, study_archive, study_checkpoints, study_corrections, study_effect, study_exchange,
-                   study_requests, study_return_audit, study_source_stress, study_sources)
+                   study_requests, study_return_audit, study_review_plan, study_source_stress, study_sources)
 except ImportError:
     from validate_plan import stored_float
     import moves
@@ -27,6 +27,7 @@ except ImportError:
     import study_sources
     import study_requests
     import study_return_audit
+    import study_review_plan
     import study_source_stress
 
 
@@ -315,7 +316,7 @@ def operate(args):
         return create_workspace(path, args.plan)
     require(stat.S_ISREG(path.lstat().st_mode), "workspace must be a regular local database")
     reading = args.operation in ("dossier", "compare", "archive", "evidence-queue", "audit-return",
-                                 *study_source_stress.COMMANDS, *study_sources.COMMANDS,
+                                 *study_review_plan.COMMANDS, *study_source_stress.COMMANDS, *study_sources.COMMANDS,
                                  *study_checkpoints.COMMANDS, *study_effect.COMMANDS)
     uri = path.resolve().as_uri() + ("?mode=ro" if reading else "?mode=rw")
     with closing(sqlite3.connect(uri, uri=True, timeout=10)) as db, db:
@@ -333,6 +334,9 @@ def operate(args):
         require(version == store_version(state), "workspace schema differs from its recorded lineage")
         if args.expected is not None:
             require(args.expected == revision, f"workspace revision changed to {revision}")
+        if args.operation in study_review_plan.COMMANDS:
+            db.commit()
+            return study_review_plan.run(state, revision, args)
         if args.operation in study_source_stress.COMMANDS:
             db.commit()
             return study_source_stress.run(state, revision, args)
@@ -385,6 +389,7 @@ def register(commands):
     study_requests.register(subs)
     study_return_audit.register(subs)
     study_source_stress.register(subs)
+    study_review_plan.register(subs)
     study_corrections.register(subs)
     init = subs.add_parser("init", help="create a workspace from a validated v0.2 plan")
     init.add_argument("plan", type=Path)
