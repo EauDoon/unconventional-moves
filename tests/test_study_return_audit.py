@@ -1,0 +1,172 @@
+"""Independent retained-file replay through real, fresh CLI processes."""
+import hashlib
+import json
+import subprocess
+import sys
+import unittest
+
+try:
+    from . import test_study, test_study_requests as fixtures
+except ImportError:
+    import test_study
+    import test_study_requests as fixtures
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+class ReturnAuditTests(unittest.TestCase):
+    setUp = fixtures.RequestTests.setUp
+    save = fixtures.RequestTests.save
+    cli = fixtures.RequestTests.cli
+    setup_round = fixtures.RequestTests.setup_round
+    allocate = fixtures.RequestTests.allocate
+    start = fixtures.RequestTests.start
+    review = fixtures.RequestTests.review
+    observe = fixtures.RequestTests.observe
+    open_next = fixtures.RequestTests.open_next
+    save_schedule = fixtures.RequestTests.save_schedule
+    prepare = fixtures.RequestTests.prepare
+    make = fixtures.RequestTests.make
+    fixture = fixtures.RequestTests.fixture
+    queue = fixtures.RequestTests.queue
+    cell = fixtures.RequestTests.cell
+    return_args = fixtures.RequestTests.return_args
+
+    def prepare_return(self):
+        self.fixture()
+        self.queue()
+        self.before = self.root / "prior.json"
+        self.prior = self.cli("archive", "--output", self.before)
+        self.cells = [self.cell("next", "b3", 0), self.cell("first", "a3", 3), self.cell("next", "b2", 4)]
+        self.packet_receipt = self.root / "import-receipt.json"
+        args = self.return_args(self.cells)
+        self.returns = self.root / "returns.json"
+        raw = subprocess.check_output([sys.executable, str(test_study.CLI), "study", str(self.db), *map(str, args)])
+        self.packet_receipt.write_bytes(raw)
+        self.receipt = json.loads(raw)
+        self.rh = sha(self.packet_receipt)
+
+    def audit(self, ok=True, output=None, before_sha=None):
+        cmd = [sys.executable, test_study.CLI, "study", self.db, "audit-return", self.before, self.packet,
+               self.returns, "--before-sha256", before_sha or self.prior["sha256"], "--receipt", self.packet_receipt,
+               "--receipt-sha256", self.rh, "--rule", self.rule, "--schedule", self.schedule, "--baseline", self.baseline]
+        if output:
+            cmd.extend(["--output", output])
+        p = subprocess.run(list(map(str, cmd)), capture_output=True)
+        self.assertEqual(p.returncode, 0 if ok else 1, (p.stdout, p.stderr))
+        return json.loads(output.read_bytes() if output else p.stdout)
+
+    def test_three_cell_batch_exact_later_and_restore(self):
+        self.prepare_return()
+        before_hashes = {p: sha(p) for p in (self.returns, self.packet_receipt, self.packet, self.rule,
+                                              self.schedule, self.before, self.baseline, self.db)}
+        r = self.audit()
+        self.assertEqual([r["mode"], r["verified"], r["before"]["status"], r["at_import"]["status"]],
+                         ["exact", True, "unresolved", "blocked"])
+        self.assertEqual(r["current"], r["at_import"])
+        self.assertEqual(r["target_revision"], self.prior["revision"] + 3)
+        self.assertEqual([row["disposition"] for row in r["records"]], ["retained"] * 3)
+        self.assertEqual([row["imported_amendment"]["ordinal"] for row in r["records"]], [1, 1, 2])
+        self.assertEqual({p: sha(p) for p in before_hashes}, before_hashes)
+        self.cli("adjudicate", "first", "move-01", "iterate", "--through", 1, "--by", "Reviewer",
+                 "--reason", "Read corrected record", "--reference", "Review card")
+        for card, a, b in [("b3", 0, "null"), ("b3", "null", 0), ("b2", 4, 1)]:
+            self.cli("correct", "next", "move-01", card, "--expected-value", a, "--value", b, "--by", "Reader",
+                     "--reason", "Later recount", "--reference", "Later card")
+        r = self.audit(output=self.root / "audit.json")
+        self.assertEqual(r["mode"], "later")
+        self.assertEqual(r["import_revision"], self.receipt["revision"])
+        self.assertEqual([x["disposition"] for x in r["records"]], ["restored_value", "retained", "superseded"])
+        self.assertEqual([x["later_amendment_count"] for x in r["records"]], [2, 0, 1])
+        self.assertEqual([a["ordinal"] for a in r["records"][0]["later_amendments"]], [3, 4])
+        self.assertEqual(r["records"][2]["current_value"], 1)
+        archive = self.root / "later.json"
+        h = self.cli("archive", "--output", archive)["sha256"]
+        self.db = self.root / "relocated.sqlite"
+        self.cli("restore", archive, "--sha256", h)
+        self.assertEqual(r, self.audit())
+
+    def test_genuine_competing_attribution_fails_at_specific_history_path(self):
+        self.prepare_return()
+        original_db = self.db
+        self.db = self.root / "alternative.sqlite"
+        self.cli("restore", self.before, "--sha256", self.prior["sha256"])
+        self.cells[0]["reference"] = "Different cited card"
+        competing = self.cli(*self.return_args(self.cells))
+        self.assertEqual(competing["revision"], self.receipt["revision"])
+        self.packet_receipt = self.save("alternate-receipt.json", competing)
+        self.rh = sha(self.packet_receipt)
+        self.assertTrue(self.audit()["verified"])
+        self.db = original_db
+        r = self.audit(ok=False, output=self.root / "mismatch.json")
+        self.assertEqual(r["status"], "history_mismatch")
+        self.assertIn("/rounds/next/trials/move-01/amendments/0/reference", [d["path"] for d in r["differences"]])
+        self.assertNotIn("records", r)
+        self.assertNotIn("current", r)
+
+    def test_reformatted_returns_need_their_own_receipt_and_preimport_target_is_earlier(self):
+        self.prepare_return()
+        original = self.returns.read_bytes()
+        self.returns.write_bytes(original + b"\n")
+        r = self.audit(ok=False)
+        self.assertEqual(r["status"], "receipt_mismatch")
+        self.assertNotIn("records", r)
+        self.returns.write_bytes(original)
+        self.db = self.root / "not-yet.sqlite"
+        self.cli("restore", self.before, "--sha256", self.prior["sha256"])
+        earlier = self.audit(ok=False)
+        self.assertEqual(earlier["mode"], "earlier")
+        self.assertNotIn("records", earlier)
+
+    def test_all_external_inputs_are_bound_and_receipt_coordinates_are_validated(self):
+        self.prepare_return()
+        for source in (self.rule, self.packet, self.schedule, self.baseline, self.before, self.packet_receipt):
+            with self.subTest(source=source):
+                raw = source.read_bytes()
+                source.write_bytes(raw + b" ")
+                report = self.audit(ok=False)
+                self.assertFalse(report["verified"])
+                self.assertNotIn("records", report)
+                source.write_bytes(raw)
+        for key, new in [("revision", self.receipt["revision"] + 1), ("applied", 1), ("applied", True)]:
+            with self.subTest(key=key, value=new):
+                self.packet_receipt = self.save("different.json", {**self.receipt, key: new})
+                self.rh = sha(self.packet_receipt)
+                self.assertFalse(self.audit(ok=False)["verified"])
+
+    def test_two_receipted_returns_to_one_cell_use_their_own_ordinals(self):
+        self.prepare_return()
+        original_returns = self.root / "original-returns.json"
+        self.returns.rename(original_returns)
+        originals = (self.before, self.prior, self.packet, original_returns, self.packet_receipt, self.rh)
+        self.cli("adjudicate", "first", "move-01", "iterate", "--through", 1, "--by", "Reader",
+                 "--reason", "Confirmed", "--reference", "Review note")
+        self.cli("correct", "next", "move-01", "b2", "--expected-value", 4, "--value", "null",
+                 "--by", "Reader", "--reason", "Recheck", "--reference", "Opened another review")
+        self.before = self.root / "later-before.json"
+        self.prior = self.cli("archive", "--output", self.before)
+        self.packet = self.root / "later-packet.json"
+        self.queue()
+        later_cell = {**self.cell("next", "b2", 4), "reference": "Fictional repeat check"}
+        self.packet_receipt = self.save("new-receipt.json", self.cli(*self.return_args([later_cell])))
+        self.rh = sha(self.packet_receipt)
+        second = self.audit()["records"][0]
+        self.assertEqual((second["disposition"], second["imported_amendment"]["ordinal"]), ("retained", 4))
+        self.before, self.prior, self.packet, self.returns, self.packet_receipt, self.rh = originals
+        first = self.audit()["records"][2]
+        self.assertEqual((first["disposition"], first["imported_amendment"]["ordinal"]), ("restored_value", 2))
+        self.assertEqual(first["current_value"], second["current_value"])
+
+    def test_identical_manual_corrections_demonstrate_the_audit_scope(self):
+        self.prepare_return()
+        actual = self.cli("dossier")
+        self.db = self.root / "manual.sqlite"
+        self.cli("restore", self.before, "--sha256", self.prior["sha256"])
+        for cell in self.cells:
+            self.cli("correct", cell["round"], cell["move"], cell["evidence_id"], "--expected-value", "null",
+                     "--value", cell["value"], "--by", cell["by"], "--reason", cell["reason"],
+                     "--reference", cell["reference"])
+        self.assertEqual(self.cli("dossier"), actual)
+        self.assertTrue(self.audit()["verified"])

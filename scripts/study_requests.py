@@ -30,9 +30,9 @@ def retrieval_path(needed, requests):
             "elapsed_hours": [row["elapsed_hours"] for row in prefix]}
 
 
-def build_packet(state, revision, args, rule_hash):
+def packet_from_inputs(state, revision, inputs):
     study_archive.validate_state(state, revision)
-    report = study_effect.rule_report(state, revision, args, rule_sha256=rule_hash)
+    report = study_effect.evaluate_at(state, revision, inputs)
     requests = []
     unavailable = []
     paths = None
@@ -66,6 +66,10 @@ def build_packet(state, revision, args, rule_hash):
     return packet, receipt
 
 
+def build_packet(state, revision, args, rule_hash):
+    return packet_from_inputs(state, revision, study_effect.read_rule_inputs(args, rule_hash))
+
+
 def queue(state, revision, args):
     packet, receipt = build_packet(state, revision, args, args.sha256)
     raw = moves.canonical_json(packet) + "\n"
@@ -73,13 +77,14 @@ def queue(state, revision, args):
     return {**receipt, "sha256": hashlib.sha256(raw.encode("ascii")).hexdigest()}
 
 
-def apply_returns(state, revision, args):
+def replay_returns(state, revision, args):
     packet, digest = study_checkpoints.read_receipted_json(args.packet, args.sha256, "request packet",
                                                            max_bytes=study.MAX_STATE)
     study.require(isinstance(packet, dict) and packet.get("format") == FORMAT, "unsupported request packet")
     study.require(type(packet.get("revision")) is int and packet["revision"] == revision,
                   "stale packet: reopen the current study and request again")
-    expected, _ = build_packet(state, revision, args, packet.get("rule_sha256"))
+    inputs = study_effect.read_rule_inputs(args, packet.get("rule_sha256"))
+    expected, prior = packet_from_inputs(state, revision, inputs)
     study.require(moves.canonical_json(packet) == moves.canonical_json(expected),
                   "packet does not match the verified rule and current study")
     requested = {(cell["round"], cell["move"], cell["evidence_id"])
@@ -90,7 +95,7 @@ def apply_returns(state, revision, args):
     study.require(document["packet_sha256"] == digest, "returns belong to a different request packet")
     entries = document["returns"]
     study.require(isinstance(entries, list) and 0 < len(entries) <= len(requested), "invalid number of returned records")
-    touched = set()
+    touched = {}
     for entry in entries:
         study.fields(entry, "round move evidence_id value by reason reference", "returned record")
         key = tuple(study.label(entry[field], field) for field in ("round", "move", "evidence_id"))
@@ -100,13 +105,18 @@ def apply_returns(state, revision, args):
         args_for_record = SimpleNamespace(evidence_id=key[2], expected_value=None, value=value,
                                           by=entry["by"], reason=entry["reason"], reference=entry["reference"])
         trial = state["rounds"][key[0]]["trials"][key[1]]
-        _, changed = study_corrections.amend(trial, args_for_record)
+        result, changed = study_corrections.amend(trial, args_for_record)
         study.require(changed, "this correction already appears in the history; review its subsequent amendments")
-        touched.add(key)
+        touched[key] = result["amendment"]
     # The caller writes the study once in the same SQLite transaction. Advance
     # the revision by the number of recorded amendments for archive replay.
-    return {"packet_sha256": digest, "returns_sha256": hashlib.sha256(raw).hexdigest(),
-            "applied": len(touched)}, len(touched)
+    receipt = {"packet_sha256": digest, "returns_sha256": hashlib.sha256(raw).hexdigest(), "applied": len(touched)}
+    return receipt, touched, prior, inputs
+
+
+def apply_returns(state, revision, args):
+    receipt, touched, _, _ = replay_returns(state, revision, args)
+    return receipt, len(touched)
 
 
 def register(subs):
