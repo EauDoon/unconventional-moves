@@ -9,6 +9,13 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-01
+
+### Added
+
+- Group original evidence sources and latest amendment references by their shared origin. The [source-dependence review](docs/source-dependence.md) reassesses the same effect rule with each group withheld alone and with reviewer-selected groups withheld together.
+- The report identifies the affected hours, retains blocking conditions and explains which source checks matter to a conclusion. The reviewer can replay the same map against a clean restore of the same study state.
+
 ## [2.7.0] - 2026-12-01
 
 ### Added
