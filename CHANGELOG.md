@@ -9,6 +9,13 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-01
+
+### Added
+
+- For an unresolved practical-effect rule, find existing source cells that could settle it and the minimum number needed for either conclusion. The reader's packet omits decision thresholds and observed values. Unrecoverable hours stay in the original sensitivity bound.
+- Import a nonempty subset of sourced readings as one transaction with original values, references and adjudication history retained. The [source-return walkthrough](docs/recover-source-readings.md) uses the archive from the practical-effect example. Existing workspaces and portable archives keep their formats.
+
 ## [2.5.0] - 2026-12-01
 
 ### Added

@@ -70,13 +70,13 @@ def make_plan(state, revision, args):
             "followup_status_at_authoring": protocol["followup_status_at_authoring"]}
 
 
-def read_receipted_json(path, expected, name):
+def read_receipted_json(path, expected, name, *, max_bytes=MAX_PLAN_BYTES):
     study.require(isinstance(expected, str) and re.fullmatch("[a-fA-F0-9]{64}", expected),
                   f"supply the {name}'s SHA-256 receipt")
-    raw = read_regular_bytes(path, MAX_PLAN_BYTES)
+    raw = read_regular_bytes(path, max_bytes)
     digest = hashlib.sha256(raw).hexdigest()
     study.require(hmac.compare_digest(digest, expected.lower()), f"{name} differs from the supplied SHA-256")
-    return load_plan_json(raw.decode("utf-8")), digest
+    return load_plan_json(raw.decode("utf-8"), max_bytes=max_bytes), digest
 
 
 def read_schedule(path, expected):

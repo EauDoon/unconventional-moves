@@ -131,3 +131,14 @@ optional checkout, `effect-plan` binds the rule to the schedule and baseline
 archive. Carry those files and the rule receipt into `effect-report`.
 Keep independent evidence of timing for a claim of advance registration.
 The worked example ships as `docs/practical-effect.md`.
+
+For an unresolved effect rule, identify the scheduled hours with a unique
+checkpoint on both sides and an existing card with a missing measurement.
+Count both cells if both values are missing. Keep absent or ambiguous hours
+in the original upper bound. Use `evidence-queue` to prepare a source-only
+request and a separate reviewer receipt. Ask for a value only if a reader
+can find it in the source. Keep measured zero distinct from unavailable.
+Use `evidence-return` with the packet receipt, the original rule inputs and
+the attributed returns to record corrections together. Check any pending
+adjudications before reassessing the result. The package walkthrough is
+`docs/recover-source-readings.md`.

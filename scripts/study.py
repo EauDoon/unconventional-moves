@@ -14,7 +14,7 @@ from pathlib import Path
 
 try:
     from .validate_plan import stored_float
-    from . import moves, study_archive, study_checkpoints, study_corrections, study_effect, study_exchange, study_sources
+    from . import moves, study_archive, study_checkpoints, study_corrections, study_effect, study_exchange, study_requests, study_sources
 except ImportError:
     from validate_plan import stored_float
     import moves
@@ -24,6 +24,7 @@ except ImportError:
     import study_corrections
     import study_exchange
     import study_sources
+    import study_requests
 
 
 APP_ID = 0x554D5332
@@ -310,7 +311,7 @@ def operate(args):
         require(args.expected is None, "init creates a new workspace and accepts no expected revision")
         return create_workspace(path, args.plan)
     require(stat.S_ISREG(path.lstat().st_mode), "workspace must be a regular local database")
-    reading = args.operation in ("dossier", "compare", "archive", *study_sources.COMMANDS,
+    reading = args.operation in ("dossier", "compare", "archive", "evidence-queue", *study_sources.COMMANDS,
                                  *study_checkpoints.COMMANDS, *study_effect.COMMANDS)
     uri = path.resolve().as_uri() + ("?mode=ro" if reading else "?mode=rw")
     with closing(sqlite3.connect(uri, uri=True, timeout=10)) as db, db:
@@ -328,6 +329,9 @@ def operate(args):
         require(version == store_version(state), "workspace schema differs from its recorded lineage")
         if args.expected is not None:
             require(args.expected == revision, f"workspace revision changed to {revision}")
+        if args.operation == "evidence-queue":
+            db.commit()
+            return study_requests.queue(state, revision, args)
         if args.operation in study_effect.COMMANDS:
             db.commit()
             return study_effect.run(state, revision, args)
@@ -348,9 +352,12 @@ def operate(args):
                     "comparisons": {k: compare(state, k) for k in state["rounds"]}, "limitation": LIMITATION}
         if args.operation == "compare":
             return {"revision": revision, **compare(state, args.round)}
-        result, changed = edit(state, args)
-        if changed:
-            revision = integer(revision + 1, "workspace revision", 1, MAX_REVISION)
+        if args.operation == "evidence-return":
+            result, changes = study_requests.apply_returns(state, revision, args)
+        else:
+            result, changes = edit(state, args)
+        if changes:
+            revision = integer(revision + changes, "workspace revision", 1, MAX_REVISION)
             db.execute("UPDATE workspace SET state=?, revision=? WHERE id=1", (payload(state), revision))
         return {"revision": revision, **result}
 
@@ -365,6 +372,7 @@ def register(commands):
     study_sources.register(subs)
     study_checkpoints.register(subs)
     study_effect.register(subs)
+    study_requests.register(subs)
     study_corrections.register(subs)
     init = subs.add_parser("init", help="create a workspace from a validated v0.2 plan")
     init.add_argument("plan", type=Path)

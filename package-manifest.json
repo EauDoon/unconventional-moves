@@ -15,6 +15,7 @@
   "docs/portfolio-study.md",
   "docs/practical-effect.md",
   "docs/reconcile-studies.md",
+  "docs/recover-source-readings.md",
   "docs/release-notes-v0.1.0.md",
   "docs/release-notes-v0.2.0.md",
   "docs/resuming-handoffs.md",
@@ -76,6 +77,7 @@
   "scripts/study_effect.py",
   "scripts/study_exchange.py",
   "scripts/study_merge.py",
+  "scripts/study_requests.py",
   "scripts/study_sources.py",
   "scripts/validate.py",
   "scripts/validate_plan.py",
@@ -115,6 +117,7 @@
   "tests/test_study_corrections.py",
   "tests/test_study_effect.py",
   "tests/test_study_reconcile.py",
+  "tests/test_study_requests.py",
   "tests/test_study_sources.py",
   "tests/test_validate.py",
   "tests/test_workflow.py"

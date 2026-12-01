@@ -113,8 +113,9 @@ def apply_rule(rule, report):
                      "external registration time or identity. A human owns any subsequent decision."}
 
 
-def rule_report(state, revision, args):
-    rule, rule_sha = study_checkpoints.read_receipted_json(args.rule, args.sha256, "effect rule")
+def rule_report(state, revision, args, *, rule_sha256=None):
+    expected = args.sha256 if rule_sha256 is None else rule_sha256
+    rule, rule_sha = study_checkpoints.read_receipted_json(args.rule, expected, "effect rule")
     study.fields(rule, "format baseline_sha256 schedule_sha256 baseline_revision minimum_effect required", "effect rule")
     study.require(rule["format"] == FORMAT, "unsupported effect rule")
     base = study_archive.read_archive(args.baseline, rule["baseline_sha256"])
