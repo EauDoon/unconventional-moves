@@ -87,6 +87,8 @@ For an unresolved rule, [request existing source readings](docs/recover-source-r
 to find the smallest set of recorded cards that could settle it. Use the
 [source-return audit](docs/audit-source-return.md) to replay an import from
 retained files and see whether later corrections changed its readings.
+Before relying on several apparent successes or failures, [check shared
+source dependence](docs/source-dependence.md) by withholding a notebook or a set of records.
 
 ## Explore the experiment atlas
 
