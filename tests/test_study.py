@@ -264,6 +264,9 @@ class StudyTests(unittest.TestCase):
         self.assertIn("`verify-sources`", followup)
         self.assertIn("`recover-verified`", followup)
         self.assertTrue((package / "docs/verify-study-sources.md").is_file())
+        self.assertIn("`effect-plan`", followup)
+        self.assertIn("`effect-report`", followup)
+        self.assertTrue((package / "docs/practical-effect.md").is_file())
         self.assertIn("matched-report PLAN", followup)
         self.assertTrue((package / "docs/matched-checkpoints.md").is_file())
 

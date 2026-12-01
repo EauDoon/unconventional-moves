@@ -79,7 +79,10 @@ any discrepancies, and recover its historical editable state. See
 To follow a corrected reading into its successor round, save the elapsed hours
 to compare and inspect the paired values, missing observations and stops.
 The [matched checkpoint walkthrough](docs/matched-checkpoints.md) starts
-with a source-verified historical study.
+with a source-verified historical study. Before a followup begins, you can
+also choose how much change would matter and how many hours must reach it.
+The [practical-effect decision guide](docs/practical-effect.md) shows how
+a missing measurement, correction and later stop change the conclusion.
 
 ## Explore the experiment atlas
 
