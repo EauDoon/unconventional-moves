@@ -9,6 +9,13 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-01
+
+### Added
+
+- Prepare a review sheet for the source groups behind an effect decision. Record availability, completed checks with references and estimated additional effort.
+- The [source review planner](docs/source-review-plan.md) proposes sufficient checks, charges shared groups once and tests the effort budget. Reports distinguish checked evidence from prospective work, and a proven optimum from a bounded feasible proposal.
+
 ## [2.8.0] - 2026-12-01
 
 ### Added
