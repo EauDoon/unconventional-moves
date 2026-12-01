@@ -120,3 +120,14 @@ Leave other differences open and explain the gap. In a checkout, save
 `match-plan REFERENCE FOLLOWUP MOVE --at-hour H --output PLAN` and its receipt,
 then use `matched-report PLAN --sha256 DIGEST`. See `docs/matched-checkpoints.md`.
 These differences describe the reported readings at those hours.
+
+When a reviewer needs to decide whether a change is large enough, establish
+the minimum change in the metric's favorable direction and the required
+number of scheduled hours before the successor round opens. Keep the
+entire planned denominator. Count observed qualifying hours for the lower
+bound and add unresolved hours for the upper bound. A stop, pending
+adjudication or incompatible conditions blocks the decision. In the
+optional checkout, `effect-plan` binds the rule to the schedule and baseline
+archive. Carry those files and the rule receipt into `effect-report`.
+Keep independent evidence of timing for a claim of advance registration.
+The worked example ships as `docs/practical-effect.md`.
