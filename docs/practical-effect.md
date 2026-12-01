@@ -56,6 +56,7 @@ observe 2 3 second-2.json
 observe 3 null second-3.json
 for h in 1 2 3; do study observe second move-01 "second-$h.json"; done
 report initial.json
+study archive --output initial-study.json > initial-study-receipt.json
 study correct second move-01 clock-3 --expected-value null --value 4 --by reader --reason "Late transcription from the original fictional card" --reference "Card three"
 report amended.json
 study stop second move-01 --reason "Fictional stop after the last reading"
@@ -118,4 +119,6 @@ checks the original historical records against the current study, including
 the retained reference evidence. Identical copies of the same retained
 history cannot be distinguished by these local files. See the
 [CLI tests](../tests/test_study_effect.py) and the
-[matched-hour comparison](matched-checkpoints.md).
+[matched-hour comparison](matched-checkpoints.md). To retrieve a missing reading
+from an existing card, use the initial archive in
+[the source-return example](recover-source-readings.md).
