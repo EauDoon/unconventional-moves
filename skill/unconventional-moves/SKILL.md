@@ -152,3 +152,13 @@ amendment by its cell and ordinal, including later reversals back to the
 same numeric value. If verification fails, report its stage and differing
 paths. Identical manual corrections can reproduce the same history.
 See `docs/audit-source-return.md` in the package.
+
+When a decision depends on several qualifying or below-threshold hours,
+ask whether their records share an origin. Use `source-map` to group exact
+source labels and latest correction references that refer to one notebook
+or instrument. Keep the reviewed map and its digest. Run `source-stress`
+for single groups and a named combination. Withholding a supporting group
+makes each affected hour unknown once, while all scheduled hours and
+existing decision gates remain in force. Use the affected-hour list to
+identify which original records need checking before relying on the
+conclusion. See `docs/source-dependence.md` in the package.

@@ -64,6 +64,17 @@ def rule_plan(state, revision, args):
     return {**rule, "sha256": hashlib.sha256(raw.encode("ascii")).hexdigest()}
 
 
+def conclusion(hits, unknown, required, planned, blockers):
+    if blockers:
+        return "blocked", None
+    bounds = {"lower": hits, "upper": hits + unknown, "required": required, "planned": planned}
+    if hits >= required:
+        return "threshold_met", bounds
+    if hits + unknown < required:
+        return "threshold_unreachable", bounds
+    return "unresolved", bounds
+
+
 def apply_rule(rule, report):
     direction = report["reference"]["conditions"]["direction"]
     threshold = minimum(rule["minimum_effect"])
@@ -94,18 +105,7 @@ def apply_rule(rule, report):
                 classification = "below"
         rows.append({**row, "improvement_exact": study_checkpoints.plain(gain) if gain is not None else None,
                      "classification": classification})
-    bounds = None
-    k = rule["required"]
-    if blockers:
-        status = "blocked"
-    else:
-        bounds = {"lower": hits, "upper": hits + unknown, "required": k, "planned": len(rows)}
-        if hits >= k:
-            status = "threshold_met"
-        elif hits + unknown < k:
-            status = "threshold_unreachable"
-        else:
-            status = "unresolved"
+    status, bounds = conclusion(hits, unknown, rule["required"], len(rows), blockers)
     return {**report, "format": REPORT, "status": status, "bounds": bounds, "blockers": blockers,
             "direction": direction, "rule": rule, "checkpoints": rows,
             "scope": "Counts of planned elapsed hours conditional on current measurements. Each unpaired hour "
