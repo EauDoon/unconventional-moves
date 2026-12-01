@@ -83,6 +83,8 @@ with a source-verified historical study. Before a followup begins, you can
 also choose how much change would matter and how many hours must reach it.
 The [practical-effect decision guide](docs/practical-effect.md) shows how
 a missing measurement, correction and later stop change the conclusion.
+For an unresolved rule, [request existing source readings](docs/recover-source-readings.md)
+to find the smallest set of recorded cards that could settle it.
 
 ## Explore the experiment atlas
 
