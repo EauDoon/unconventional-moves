@@ -14,7 +14,7 @@ from pathlib import Path
 
 try:
     from .validate_plan import stored_float
-    from . import moves, study_archive, study_checkpoints, study_corrections, study_effect, study_exchange, study_requests, study_sources
+    from . import moves, study_archive, study_checkpoints, study_corrections, study_effect, study_exchange, study_requests, study_return_audit, study_sources
 except ImportError:
     from validate_plan import stored_float
     import moves
@@ -25,6 +25,7 @@ except ImportError:
     import study_exchange
     import study_sources
     import study_requests
+    import study_return_audit
 
 
 APP_ID = 0x554D5332
@@ -311,7 +312,7 @@ def operate(args):
         require(args.expected is None, "init creates a new workspace and accepts no expected revision")
         return create_workspace(path, args.plan)
     require(stat.S_ISREG(path.lstat().st_mode), "workspace must be a regular local database")
-    reading = args.operation in ("dossier", "compare", "archive", "evidence-queue", *study_sources.COMMANDS,
+    reading = args.operation in ("dossier", "compare", "archive", "evidence-queue", "audit-return", *study_sources.COMMANDS,
                                  *study_checkpoints.COMMANDS, *study_effect.COMMANDS)
     uri = path.resolve().as_uri() + ("?mode=ro" if reading else "?mode=rw")
     with closing(sqlite3.connect(uri, uri=True, timeout=10)) as db, db:
@@ -329,6 +330,9 @@ def operate(args):
         require(version == store_version(state), "workspace schema differs from its recorded lineage")
         if args.expected is not None:
             require(args.expected == revision, f"workspace revision changed to {revision}")
+        if args.operation == "audit-return":
+            db.commit()
+            return study_return_audit.audit(state, revision, args)
         if args.operation == "evidence-queue":
             db.commit()
             return study_requests.queue(state, revision, args)
@@ -373,6 +377,7 @@ def register(commands):
     study_checkpoints.register(subs)
     study_effect.register(subs)
     study_requests.register(subs)
+    study_return_audit.register(subs)
     study_corrections.register(subs)
     init = subs.add_parser("init", help="create a workspace from a validated v0.2 plan")
     init.add_argument("plan", type=Path)
@@ -420,4 +425,4 @@ def run(args):
     except (sqlite3.Error, OSError, UnicodeError, ValueError, OverflowError, RecursionError, KeyError, TypeError) as exc:
         print("FAIL " + json.dumps(str(exc), ensure_ascii=True)[1:-1], file=sys.stderr)
         return 1
-    return 1 if args.operation in study_sources.COMMANDS and not report["verified"] else 0
+    return 1 if args.operation in (*study_sources.COMMANDS, "audit-return") and not report["verified"] else 0

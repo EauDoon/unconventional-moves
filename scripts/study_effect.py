@@ -5,6 +5,7 @@ import hashlib
 import re
 from decimal import Decimal
 from pathlib import Path
+from typing import NamedTuple
 
 try:
     from . import moves, study, study_anchors, study_archive, study_checkpoints
@@ -113,8 +114,15 @@ def apply_rule(rule, report):
                      "external registration time or identity. A human owns any subsequent decision."}
 
 
-def rule_report(state, revision, args, *, rule_sha256=None):
-    expected = args.sha256 if rule_sha256 is None else rule_sha256
+class RuleInputs(NamedTuple):
+    rule: dict
+    digest: str
+    baseline: dict
+    schedule: dict
+    schedule_sha256: str
+
+
+def read_rule_inputs(args, expected):
     rule, rule_sha = study_checkpoints.read_receipted_json(args.rule, expected, "effect rule")
     study.fields(rule, "format baseline_sha256 schedule_sha256 baseline_revision minimum_effect required", "effect rule")
     study.require(rule["format"] == FORMAT, "unsupported effect rule")
@@ -124,11 +132,21 @@ def rule_report(state, revision, args, *, rule_sha256=None):
     schedule, schedule_sha = study_checkpoints.read_schedule(args.schedule, rule["schedule_sha256"])
     study.integer(rule["required"], "required successful hours", 1, len(schedule["at_hours"]))
     check_baseline(base, schedule, schedule_sha)
+    return RuleInputs(rule, rule_sha, base, schedule, schedule_sha)
+
+
+def evaluate_at(state, revision, inputs):
+    rule, rule_sha, base, schedule, schedule_sha = inputs
     retained = study_anchors.compare_target(base["state"], base["revision"], state, revision)
     if not retained["matches"]:
         raise ValueError("current study differs from baseline at " + retained["differences"][0]["path"])
     report = study_checkpoints.matched(state, revision, schedule, schedule_sha)
     return {**apply_rule(rule, report), "rule_sha256": rule_sha}
+
+
+def rule_report(state, revision, args, *, rule_sha256=None):
+    expected = args.sha256 if rule_sha256 is None else rule_sha256
+    return evaluate_at(state, revision, read_rule_inputs(args, expected))
 
 
 def run(state, revision, args):
