@@ -162,3 +162,13 @@ makes each affected hour unknown once, while all scheduled hours and
 existing decision gates remain in force. Use the affected-hour list to
 identify which original records need checking before relying on the
 conclusion. See `docs/source-dependence.md` in the package.
+
+When the reviewer has limited effort, use `source-review-sheet` to list
+available groups, unavailable groups and completed checks with their
+references. Estimate the effort to check each group once. Use
+`source-review-plan` to identify which remaining checks could support the
+original decision using checked evidence alone. Separate the current
+checked-only verdict from the conditional worklist result. If search ends
+with unequal bounds, report both and leave the minimum unresolved. Keep
+the sheet, source map and receipts for replay. See
+`docs/source-review-plan.md` in the package.

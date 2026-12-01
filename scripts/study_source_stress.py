@@ -70,6 +70,12 @@ def scenario(report, rows, withheld):
     return {"status": status, "bounds": bounds, "affected_hours": affected, "blockers": report["blockers"]}
 
 
+def bind_rows(rows, source_groups):
+    for row in rows:
+        row["groups"] = sorted({source_groups[label] for reading in row["support"].values()
+                                for field, label in reading.items() if field != "evidence_id"})
+
+
 def stress(report, rows, source_groups, chosen):
     labels_by_group = defaultdict(list)
     for source, group in sorted(source_groups.items()):
@@ -77,9 +83,7 @@ def stress(report, rows, source_groups, chosen):
     groups = sorted(labels_by_group)
     study.require(len(chosen) == len(set(chosen)) and set(chosen) <= set(groups),
                   "supply distinct group names from the saved group map")
-    for row in rows:
-        row["groups"] = sorted({source_groups[label] for reading in row["support"].values()
-                                for field, label in reading.items() if field != "evidence_id"})
+    bind_rows(rows, source_groups)
     original = scenario(report, rows, set())
     solo = [{"group": group, "sources": labels_by_group[group], **scenario(report, rows, {group})} for group in groups]
     withheld = set(chosen)
@@ -99,12 +103,24 @@ def stress(report, rows, source_groups, chosen):
             "checkpoints": rows}
 
 
-def run(state, revision, args):
+def source_context(state, revision, args):
     study_archive.validate_state(state, revision)
     report = study_effect.rule_report(state, revision, args)
     rows, sources = dependencies(report)
     binding = {"format": MAP_FORMAT, "revision": revision, "state_sha256": moves.plan_digest(state),
                "rule_sha256": report["rule_sha256"]}
+    return report, rows, sources, binding
+
+
+def read_groups(args, binding, sources):
+    document, digest = study_checkpoints.read_receipted_json(args.groups, args.groups_sha256, "source group map",
+                                                             max_bytes=2 * study.MAX_STATE)
+    groups = assignments(document, binding, sources)
+    return groups, digest
+
+
+def run(state, revision, args):
+    report, rows, sources, binding = source_context(state, revision, args)
     if args.operation == "source-map":
         entries = [{"source": label, "group": f"source-{index:03}"} for index, label in enumerate(sorted(sources), 1)]
         raw = moves.canonical_json({**binding, "assignments": entries}) + "\n"
@@ -112,9 +128,7 @@ def run(state, revision, args):
         return {"revision": revision, "sha256": hashlib.sha256(raw.encode("ascii")).hexdigest(),
                 "supporting_labels": len(entries), "rule_sha256": report["rule_sha256"]}
 
-    document, digest = study_checkpoints.read_receipted_json(args.groups, args.groups_sha256, "source group map",
-                                                             max_bytes=2 * study.MAX_STATE)
-    groups = assignments(document, binding, sources)
+    groups, digest = read_groups(args, binding, sources)
     return {"format": REPORT_FORMAT, "revision": revision, "state_sha256": binding["state_sha256"],
             "rule_sha256": report["rule_sha256"], "groups_sha256": digest,
             "reference": report["reference"]["round"], "followup": report["followup"]["round"], "move": report["move"],
