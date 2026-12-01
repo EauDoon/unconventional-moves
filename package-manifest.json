@@ -7,6 +7,7 @@
   "README.md",
   "SECURITY.md",
   "VERSION",
+  "docs/audit-source-return.md",
   "docs/experiment-atlas.html",
   "docs/experiment-contract.md",
   "docs/local-workflow.md",
@@ -78,6 +79,7 @@
   "scripts/study_exchange.py",
   "scripts/study_merge.py",
   "scripts/study_requests.py",
+  "scripts/study_return_audit.py",
   "scripts/study_sources.py",
   "scripts/validate.py",
   "scripts/validate_plan.py",
@@ -118,6 +120,7 @@
   "tests/test_study_effect.py",
   "tests/test_study_reconcile.py",
   "tests/test_study_requests.py",
+  "tests/test_study_return_audit.py",
   "tests/test_study_sources.py",
   "tests/test_validate.py",
   "tests/test_workflow.py"

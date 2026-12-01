@@ -40,7 +40,8 @@ reading.update(value=0, by="Card reader", reason="Transcribed the previously bla
 with Path("reading-return.json").open("x", encoding="utf-8") as dest:
     json.dump({"packet_sha256": receipt["sha256"], "returns": [reading]}, dest)
 PY
-study evidence-return cards.json --sha256 "$P" --records reading-return.json --rule rule.json --schedule clocks.json --baseline baseline.json
+study evidence-return cards.json --sha256 "$P" --records reading-return.json --rule rule.json --schedule clocks.json --baseline baseline.json > import-receipt.json
+python -c 'import hashlib,pathlib; print(hashlib.sha256(pathlib.Path("import-receipt.json").read_bytes()).hexdigest())' > import-receipt.sha256
 study effect-report rule.json --sha256 "$R" --schedule clocks.json --baseline baseline.json --output after-return.json
 python - <<'PY'
 import json
@@ -106,3 +107,6 @@ reviewed trial with corrected evidence may need `adjudicate` before the
 rule can give a conclusion again. An archive restored at the same revision
 with identical state can use the original packet and receipts. Version
 2.6.0 retains the SQLite and archive formats used by version 2.5.0.
+
+To check the retained import after subsequent amendments, follow the
+[historical return audit](audit-source-return.md).
