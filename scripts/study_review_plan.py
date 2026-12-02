@@ -5,15 +5,16 @@ import hashlib
 from pathlib import Path
 
 try:
-    from . import moves, study, study_checkpoints, study_source_stress
+    from . import moves, study, study_checkpoints, study_review_join, study_source_stress
 except ImportError:
     import moves
     import study
     import study_checkpoints
+    import study_review_join
     import study_source_stress
 
 
-COMMANDS = ("source-review-sheet", "source-review-plan")
+COMMANDS = ("source-review-sheet", "source-review-plan", "source-review-join")
 SHEET = "unconventional-moves/source-review-sheet-v1"
 REPORT = "unconventional-moves/source-review-plan-v1"
 
@@ -136,6 +137,12 @@ def plan(report, rows, ledger, budget, limit):
             "supporting_hours": [hour for hour, support in decisive if support <= prospective]}
 
 
+def read_sheet(path, expected, binding, names):
+    document, digest = study_checkpoints.read_receipted_json(path, expected, "source review sheet",
+                                                             max_bytes=2 * study.MAX_STATE)
+    return entries_for(document, binding, names), digest
+
+
 def run(state, revision, args):
     report, rows, sources, binding = study_source_stress.source_context(state, revision, args)
     groups, map_hash = study_source_stress.read_groups(args, binding, sources)
@@ -147,9 +154,13 @@ def run(state, revision, args):
         moves.emit(raw, args.destination)
         return {"revision": revision, "sha256": hashlib.sha256(raw.encode("ascii")).hexdigest(),
                 "groups_sha256": map_hash, "group_count": len(names)}
-    document, sheet_hash = study_checkpoints.read_receipted_json(args.sheet, args.sheet_sha256, "source review sheet",
-                                                                 max_bytes=2 * study.MAX_STATE)
-    ledger = entries_for(document, binding, names)
+    if args.operation == "source-review-join":
+        sheets, digests = {}, {}
+        for side in study_review_join.SIDES:
+            sheets[side], digests[side] = read_sheet(getattr(args, side + "_sheet"), getattr(args, side + "_sha256"),
+                                                    binding, names)
+        return study_review_join.join(args, binding, sheets, digests)
+    ledger, sheet_hash = read_sheet(args.sheet, args.sheet_sha256, binding, names)
     limit = study.integer(args.max_nodes, "search node limit", 0, 100000)
     if args.budget is not None:
         study.integer(args.budget, "effort budget", 0, study.MAX_REVISION)
@@ -175,7 +186,8 @@ def register(subs):
     planner.add_argument("--budget", type=int, help="available additional effort in the sheet's units")
     planner.add_argument("--max-nodes", type=int, default=10000, help="branch search limit (0 to 100000)")
     planner.add_argument("--output", type=Path)
-    for parser in (sheet, planner):
+    join = study_review_join.register(subs)
+    for parser in (sheet, planner, join):
         parser.add_argument("rule", type=Path)
         parser.add_argument("--sha256", required=True, help="effect rule receipt")
         parser.add_argument("--schedule", type=Path, required=True)
