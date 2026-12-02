@@ -267,6 +267,8 @@ class StudyTests(unittest.TestCase):
         self.assertIn("`source-review-sheet`", followup)
         self.assertIn("`source-review-plan`", followup)
         self.assertTrue((package / "docs/source-review-plan.md").is_file())
+        self.assertIn("`source-review-join`", followup)
+        self.assertTrue((package / "docs/join-source-reviews.md").is_file())
         self.assertIn("`source-map`", followup)
         self.assertIn("`source-stress`", followup)
         self.assertTrue((package / "docs/source-dependence.md").is_file())

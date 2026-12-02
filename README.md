@@ -91,6 +91,8 @@ Before relying on several apparent successes or failures, [check shared
 source dependence](docs/source-dependence.md) by withholding a notebook or a set of records.
 Use the [source review planner](docs/source-review-plan.md) to see which
 additional checks could support the decision within the reviewer's available effort.
+If two reviewers checked different records, [combine their source reviews](docs/join-source-reviews.md)
+from the saved starting sheet and resolve any conflicting claims before replanning.
 
 ## Explore the experiment atlas
 
