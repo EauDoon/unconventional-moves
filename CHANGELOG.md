@@ -9,6 +9,10 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+### Added
+
+- [Combine two reviewers’ source checks](docs/join-source-reviews.md) from a shared starting sheet. Preserve completed check references, review competing claims or prices, and pass the resulting v1 sheet to the existing planner.
+
 ## [2.9.0] - 2026-12-01
 
 ### Added

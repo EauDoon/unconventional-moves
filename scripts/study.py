@@ -437,4 +437,6 @@ def run(args):
     except (sqlite3.Error, OSError, UnicodeError, ValueError, OverflowError, RecursionError, KeyError, TypeError) as exc:
         print("FAIL " + json.dumps(str(exc), ensure_ascii=True)[1:-1], file=sys.stderr)
         return 1
+    if args.operation == "source-review-join" and args.joined_sheet is not None and not report["sheet_written"]:
+        return 1
     return 1 if args.operation in (*study_sources.COMMANDS, "audit-return") and not report["verified"] else 0
