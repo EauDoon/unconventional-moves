@@ -115,6 +115,7 @@ After checking a group, update its status and reference in a **new** sheet,
 retain the new digest and rerun the plan. Keep the reviewed map and sheet,
 their byte digests, original rule inputs, the study archive and the resulting
 worklist together. A clean restore of the same revision reproduces the plan.
+If two reviewers updated copies of the same starting sheet, [combine their checks and resolve disagreements](join-source-reviews.md) before rerunning the planner.
 A new revision or regrouping needs a new sheet. Version 2.9.0 reads existing
 2.8.0 studies and source maps directly. See the [CLI and solver acceptance
 cases](../tests/test_study_review_plan.py).

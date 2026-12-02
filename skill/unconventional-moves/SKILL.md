@@ -172,3 +172,9 @@ checked-only verdict from the conditional worklist result. If search ends
 with unequal bounds, report both and leave the minimum unresolved. Keep
 the sheet, source map and receipts for replay. See
 `docs/source-review-plan.md` in the package.
+
+When two reviewers return copies of the same source review sheet, retain
+both files and their common starting sheet. Use `source-review-join` with
+all three digests. Review competing effort estimates and status/reference
+claims. Record which version to keep and why before passing the joined
+sheet to the planner. See `docs/join-source-reviews.md` in the package.
