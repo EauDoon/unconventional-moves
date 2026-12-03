@@ -10,7 +10,9 @@ Retain the exact starting sheet before sending copies to the reviewers.
 Record its digest and each returned file's digest. The command checks all
 three against the current study, rule and source map. Older v1 sheets have
 no parent or reviewer identity field. The people exchanging them establish
-the common starting point and the attribution of each copy.
+the common starting point and the attribution of each copy. For a new
+assignment, [issue a dispatch](dispatch-source-reviews.md) to bind each
+return to a retained starting sheet before work begins.
 
 ## Complete the outstanding checks
 
