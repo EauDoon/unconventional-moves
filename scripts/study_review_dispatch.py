@@ -1,0 +1,109 @@
+"""Issue and collect source review edits against a starting sheet pinned before review."""
+from __future__ import annotations
+
+import hashlib
+import re
+import uuid
+from pathlib import Path
+
+try:
+    from . import moves, study, study_checkpoints, study_review_join
+except ImportError:
+    import moves
+    import study
+    import study_checkpoints
+    import study_review_join
+
+
+DISPATCH = "unconventional-moves/source-review-dispatch-v1"
+RETURN = "unconventional-moves/source-review-return-v1"
+COLLECTION = "unconventional-moves/source-review-collection-v1"
+SLOTS = ("left", "right")
+COMMANDS = ("source-review-dispatch", "source-review-collect")
+
+
+def labels(names):
+    study.fields(names, "left right", "reviewer slots")
+    left, right = (study.label(names[slot], "reviewer label") for slot in SLOTS)
+    study.require(left.strip().casefold() != right.strip().casefold(), "use distinct reviewer labels")
+    return names
+
+
+def issue(args, binding, base_sha):
+    reviewers = labels({"left": args.left_label, "right": args.right_label})
+    document = {**binding, "format": DISPATCH, "base_sha256": base_sha, "dispatch_id": uuid.uuid4().hex,
+                "reviewers": reviewers}
+    encoded = moves.canonical_json(document) + "\n"
+    digest = hashlib.sha256(encoded.encode("ascii")).hexdigest()
+    moves.emit(encoded, args.destination)
+    templates = {slot: {"format": RETURN, "dispatch_sha256": digest, "slot": slot,
+                        "reviewer": reviewers[slot], "edits": []} for slot in SLOTS}
+    return {"dispatch_sha256": digest, "dispatch_id": document["dispatch_id"], "base_sha256": base_sha,
+            "return_templates": templates}
+
+
+def returned_entries(document, dispatch_sha, slot, reviewer, base, binding, validate):
+    study.fields(document, "format dispatch_sha256 slot reviewer edits", "source review return")
+    study.require(document["format"] == RETURN and document["dispatch_sha256"] == dispatch_sha,
+                  "return refers to another dispatch or format")
+    study.require(document["slot"] == slot and document["reviewer"] == reviewer, "return belongs to another slot")
+    edits = document["edits"]
+    study.require(isinstance(edits, list) and len(edits) <= 2 * len(base), "invalid source review edit list")
+    entries = {name: dict(row) for name, row in base.items()}
+    seen = set()
+    for edit in edits:
+        study.fields(edit, "group field before after", "source review edit")
+        group = study.label(edit["group"], "group")
+        field = study.label(edit["field"], "field")
+        study.require(group in base and field in ("effort", "review") and (group, field) not in seen,
+                      "each edit must name a distinct group and field from the starting sheet")
+        seen.add((group, field))
+        row = base[group]
+        before = row["effort"] if field == "effort" else {"status": row["status"], "reference": row["reference"]}
+        study.require(moves.canonical_json(before) == moves.canonical_json(edit["before"]),
+                      "expected before-value differs from the starting sheet")
+        after = edit["after"]
+        if field == "effort":
+            entries[group]["effort"] = after
+        else:
+            study.fields(after, "status reference", "returned review claim")
+            entries[group].update(after)
+    return validate({**binding, "entries": list(entries.values())}, binding, set(base))
+
+
+def collect(args, binding, base, base_sha, validate):
+    document, digest = study_checkpoints.read_receipted_json(args.dispatch, args.dispatch_sha256, "source review dispatch")
+    study.fields(document, "format revision state_sha256 rule_sha256 groups_sha256 base_sha256 dispatch_id reviewers",
+                 "source review dispatch")
+    reviewers = labels(document["reviewers"])
+    dispatch_id = document["dispatch_id"]
+    study.require(isinstance(dispatch_id, str) and re.fullmatch("[0-9a-f]{32}", dispatch_id), "invalid dispatch ID")
+    expected = {**binding, "format": DISPATCH, "base_sha256": base_sha, "dispatch_id": dispatch_id,
+                "reviewers": reviewers}
+    study.require(moves.canonical_json(document) == moves.canonical_json(expected),
+                  "dispatch does not match the supplied starting sheet or study context")
+    sheets, inputs = {"base": base}, {"base": base_sha}
+    for slot in SLOTS:
+        raw, inputs[slot] = study_checkpoints.read_receipted_json(getattr(args, slot + "_return"),
+            getattr(args, slot + "_sha256"), slot + " source review return", max_bytes=2 * study.MAX_STATE)
+        sheets[slot] = returned_entries(raw, digest, slot, reviewers[slot], base, binding, validate)
+    custody = {"dispatch_sha256": digest, "dispatch_id": dispatch_id, "reviewers": reviewers}
+    return study_review_join.join(args, binding, sheets, inputs, report_format=COLLECTION, custody=custody)
+
+
+def register(subs):
+    dispatch = subs.add_parser(COMMANDS[0], help="assign two return slots against a pinned starting sheet")
+    dispatch.add_argument("--left-label", required=True)
+    dispatch.add_argument("--right-label", required=True)
+    dispatch.add_argument("--output", dest="destination", type=Path, required=True)
+    collect = subs.add_parser(COMMANDS[1], help="combine returns bound to the same source review dispatch")
+    collect.add_argument("--dispatch", type=Path, required=True)
+    collect.add_argument("--dispatch-sha256", required=True)
+    for slot in SLOTS:
+        collect.add_argument("--" + slot + "-return", type=Path, required=True)
+        collect.add_argument("--" + slot + "-sha256", required=True)
+    study_review_join.choice_arguments(collect)
+    for parser in (dispatch, collect):
+        parser.add_argument("--base-sheet", type=Path, required=True)
+        parser.add_argument("--base-sha256", required=True)
+    return dispatch, collect

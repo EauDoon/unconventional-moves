@@ -62,9 +62,10 @@ def read_choices(args, proposal_sha, conflicts):
     return result, digest
 
 
-def join(args, binding, sheets, digests):
+def join(args, binding, sheets, digests, *, report_format=FORMAT, custody=None):
     changes = compare_entries(sheets)
-    proposal_sha = moves.plan_digest({"format": FORMAT, "sheet_binding": binding, "inputs": digests})
+    context = {} if custody is None else {"custody": custody}
+    proposal_sha = moves.plan_digest({"format": report_format, "sheet_binding": binding, "inputs": digests, **context})
     conflicts = {(row["group"], row["field"]) for row in changes if row["selected"] is None}
     choices, choice_sha = read_choices(args, proposal_sha, conflicts)
     result = {g: dict(row) for g, row in sheets["base"].items()}
@@ -94,7 +95,7 @@ def join(args, binding, sheets, digests):
         output_sha = hashlib.sha256(encoded.encode("ascii")).hexdigest()
         if args.joined_sheet is not None:
             moves.emit(encoded, args.joined_sheet)
-    return {"format": FORMAT, "revision": binding["revision"], "state_sha256": binding["state_sha256"],
+    return {**context, "format": report_format, "revision": binding["revision"], "state_sha256": binding["state_sha256"],
             "rule_sha256": binding["rule_sha256"], "groups_sha256": binding["groups_sha256"], "inputs": digests,
             "proposal_sha256": proposal_sha, "choices_sha256": choice_sha, "changes": changes,
             "choices_template": template, "status": "conflicts" if pending else "joined",
@@ -106,7 +107,11 @@ def register(subs):
     for name in SIDES:
         parser.add_argument("--" + name + "-sheet", type=Path, required=True)
         parser.add_argument("--" + name + "-sha256", required=True)
+    choice_arguments(parser)
+    return parser
+
+
+def choice_arguments(parser):
     parser.add_argument("--choices", type=Path, help="proposal-bound choices for all competing fields")
     parser.add_argument("--choices-sha256")
     parser.add_argument("--joined-sheet", type=Path, help="write the completed v1 sheet to a new path")
-    return parser

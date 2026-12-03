@@ -178,3 +178,8 @@ both files and their common starting sheet. Use `source-review-join` with
 all three digests. Review competing effort estimates and status/reference
 claims. Record which version to keep and why before passing the joined
 sheet to the planner. See `docs/join-source-reviews.md` in the package.
+For a new assignment, issue `source-review-dispatch` before editing and
+retain its digest with the original sheet. Give each reviewer the matching
+slot template. Use `source-review-collect` to check the starting values and
+assignment, resolve competing edits, and produce a planner sheet. Reviewer
+identity and timing require separate evidence. See `docs/dispatch-source-reviews.md`.
