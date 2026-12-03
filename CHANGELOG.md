@@ -11,6 +11,7 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- [Issue a review dispatch](docs/dispatch-source-reviews.md) before independent checks begin. The collector verifies the original starting sheet, assignment and both return slots before combining the edits.
 - [Combine two reviewers’ source checks](docs/join-source-reviews.md) from a shared starting sheet. Preserve completed check references, review competing claims or prices, and pass the resulting v1 sheet to the existing planner.
 
 ## [2.9.0] - 2026-12-01

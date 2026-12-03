@@ -1,0 +1,133 @@
+"""Exercise prospective reviewer custody using independent full-sheet joins as a comparator."""
+import copy
+import json
+import unittest
+
+try:
+    from . import test_study_review_join as legacy
+except ImportError:
+    import test_study_review_join as legacy
+
+
+sha = legacy.planner.fixture.sha
+
+
+class DispatchTests(unittest.TestCase):
+    def setUp(self):
+        self.old = legacy.ReviewJoinTests()
+        self.old.setUp()
+        self.addCleanup(self.old.doCleanups)
+        self.case = self.old.case
+        self.base = self.case.sheet
+        self.db_sha = sha(self.case.db)
+        self.dispatch, self.receipt = self.issue("dispatch.json")
+        self.drafts = self.receipt["return_templates"]
+        self.before = {"status": "available", "reference": None}
+
+    def issue(self, name, base=None):
+        path = self.case.root / name
+        base = base or self.base
+        receipt = self.case.cli("source-review-dispatch", *self.case.pinned, "--base-sheet", base,
+                                "--base-sha256", sha(base), "--left-label", "Reader A",
+                                "--right-label", "Reader B", "--output", path)
+        self.assertEqual(sha(path), receipt["dispatch_sha256"])
+        return path, receipt
+
+    def collect(self, *extra, base=None, packet=None, ok=True):
+        base = base or self.base
+        packet = packet or self.dispatch
+        opts = []
+        for side, raw in self.drafts.items():
+            path = self.case.save(side + "-return.json", raw)
+            opts += ["--" + side + "-return", path, "--" + side + "-sha256", sha(path)]
+        return self.case.cli("source-review-collect", *self.case.pinned, "--base-sheet", base, "--base-sha256",
+                             sha(base), "--dispatch", packet, "--dispatch-sha256", sha(packet), *opts, *extra, ok=ok)
+
+    def change(self, side, group, status, reference):
+        self.drafts[side]["edits"].append({"group": group, "field": "review", "before": self.before,
+                                         "after": {"status": status, "reference": reference}})
+
+    def test_full_sheet_comparator_restored_receipt_and_checked_decision(self):
+        self.change("left", "B", "checked", "Synthetic B")
+        self.change("right", "C", "checked", "Synthetic C")
+        self.change("right", "D", "checked", "Synthetic D")
+        self.old.side("left", {"B": {"status": "checked", "reference": "Synthetic B"}})
+        self.old.side("right", {g: {"status": "checked", "reference": "Synthetic " + g} for g in ("C", "D")})
+        legacy_output = self.case.root / "legacy-full.json"
+        self.old.join("--joined-sheet", legacy_output)
+        dest = self.case.root / "new-sheet.json"
+        report = self.collect("--joined-sheet", dest)
+        self.assertEqual(dest.read_bytes(), legacy_output.read_bytes())
+        self.assertEqual(report["joined_sha256"], sha(dest))
+        self.assertEqual(report["custody"]["dispatch_sha256"], sha(self.dispatch))
+        self.case.sheet, self.case.digest = dest, sha(dest)
+        self.assertEqual(self.case.recommendation()["checked_only"]["status"], "threshold_met")
+        archive = self.case.root / "archive.json"
+        pin = self.case.cli("archive", "--output", archive)["sha256"]
+        self.assertEqual(sha(self.case.db), self.db_sha)
+        self.case.db = self.case.root / "relocated.sqlite"
+        self.case.cli("restore", archive, "--sha256", pin)
+        relocated = self.case.root / "replayed.json"
+        self.assertEqual(self.collect("--joined-sheet", relocated), report)
+        self.assertEqual(dest.read_bytes(), relocated.read_bytes())
+
+    def test_substituted_base_reissue_and_swapped_slots_cannot_materialize(self):
+        self.change("left", "B", "checked", "Synthetic B")
+        self.change("right", "B", "unavailable", "Synthetic B unavailable")
+        self.old.side("left", {"B": {"status": "checked", "reference": "Synthetic B"}})
+        self.old.side("right", {"B": {"status": "unavailable", "reference": "Synthetic B unavailable"}})
+        self.old.files["base"] = self.old.files["left"]
+        self.assertEqual(self.old.join()["status"], "joined")
+        out = self.case.root / "not-created.json"
+        self.assertIn("starting sheet", self.collect("--joined-sheet", out, base=self.old.files["left"], ok=False))
+        other, receipt = self.issue("reissued.json")
+        self.assertNotEqual(receipt["dispatch_id"], self.receipt["dispatch_id"])
+        self.assertIn("another dispatch", self.collect("--joined-sheet", out, packet=other, ok=False))
+        self.drafts["right"], self.drafts["left"] = self.drafts["left"], self.drafts["right"]
+        self.assertIn("another slot", self.collect("--joined-sheet", out, ok=False))
+        self.assertFalse(out.exists())
+        self.assertEqual(self.db_sha, sha(self.case.db))
+
+    def test_competing_returns_preserve_both_claims_and_bound_choices(self):
+        self.change("left", "B", "checked", "Synthetic check")
+        self.change("right", "B", "unavailable", "Synthetic hold")
+        preview = self.collect()
+        self.assertEqual(preview["status"], "conflicts")
+        out = self.case.root / "result.json"
+        self.collect("--joined-sheet", out, ok=False)
+        self.assertFalse(out.exists())
+        choices = preview["choices_template"]
+        choices["choices"][0].update(select="right", reason="Synthetic check remained incomplete")
+        path = self.case.save("resolved.json", choices)
+        opts = ["--choices", path, "--choices-sha256", sha(path), "--joined-sheet", out]
+        resolved = self.collect(*opts)
+        row, = resolved["changes"]
+        self.assertEqual([row[s]["reference"] for s in ("left", "right")], ["Synthetic check", "Synthetic hold"])
+        self.assertEqual(row["selected"], "right")
+        self.assertEqual(next(e for e in json.loads(out.read_bytes())["entries"] if e["group"] == "B")["status"],
+                         "unavailable")
+        other, receipt = self.issue("new-issue.json")
+        for raw in self.drafts.values():
+            raw["dispatch_sha256"] = receipt["dispatch_sha256"]
+        self.assertIn("different sheet join", self.collect(*opts, packet=other, ok=False))
+
+    def test_wrong_expected_values_and_malformed_delta_are_refused(self):
+        out = self.case.root / "unused.json"
+        edit = {"group": "C", "field": "effort", "before": 1, "after": 7}
+        self.drafts["left"]["edits"] = [edit]
+        ready = self.collect()
+        self.assertEqual((ready["status"], ready["changes"][0]["left"]), ("joined", 7))
+        for bad in ([{**edit, "before": True}], [{**edit, "before": 2}], [{**edit, "after": False}],
+                    [edit, edit], [{**edit, "group": "ZZ"}], [{"group": "C", "field": "review",
+                     "before": self.before, "after": {"status": "checked", "reference": None}}]):
+            self.drafts["left"]["edits"] = bad
+            self.collect("--joined-sheet", out, ok=False)
+            self.assertFalse(out.exists())
+        self.drafts["left"]["edits"] = []
+        self.collect("--left-sha256", "0" * 64, "--joined-sheet", out, ok=False)
+        self.assertFalse(out.exists())
+        original = copy.deepcopy(self.drafts["left"])
+        self.drafts["left"]["reviewer"] = "Reader B"
+        self.collect("--joined-sheet", out, ok=False)
+        self.drafts["left"] = original
+        self.assertEqual(self.collect()["changes"], [])

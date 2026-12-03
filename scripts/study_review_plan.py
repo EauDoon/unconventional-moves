@@ -5,16 +5,17 @@ import hashlib
 from pathlib import Path
 
 try:
-    from . import moves, study, study_checkpoints, study_review_join, study_source_stress
+    from . import moves, study, study_checkpoints, study_review_dispatch, study_review_join, study_source_stress
 except ImportError:
     import moves
     import study
     import study_checkpoints
+    import study_review_dispatch
     import study_review_join
     import study_source_stress
 
 
-COMMANDS = ("source-review-sheet", "source-review-plan", "source-review-join")
+COMMANDS = ("source-review-sheet", "source-review-plan", "source-review-join", *study_review_dispatch.COMMANDS)
 SHEET = "unconventional-moves/source-review-sheet-v1"
 REPORT = "unconventional-moves/source-review-plan-v1"
 
@@ -154,6 +155,11 @@ def run(state, revision, args):
         moves.emit(raw, args.destination)
         return {"revision": revision, "sha256": hashlib.sha256(raw.encode("ascii")).hexdigest(),
                 "groups_sha256": map_hash, "group_count": len(names)}
+    if args.operation in study_review_dispatch.COMMANDS:
+        base, digest = read_sheet(args.base_sheet, args.base_sha256, binding, names)
+        if args.operation == "source-review-dispatch":
+            return study_review_dispatch.issue(args, binding, digest)
+        return study_review_dispatch.collect(args, binding, base, digest, entries_for)
     if args.operation == "source-review-join":
         sheets, digests = {}, {}
         for side in study_review_join.SIDES:
@@ -187,7 +193,7 @@ def register(subs):
     planner.add_argument("--max-nodes", type=int, default=10000, help="branch search limit (0 to 100000)")
     planner.add_argument("--output", type=Path)
     join = study_review_join.register(subs)
-    for parser in (sheet, planner, join):
+    for parser in (sheet, planner, join, *study_review_dispatch.register(subs)):
         parser.add_argument("rule", type=Path)
         parser.add_argument("--sha256", required=True, help="effect rule receipt")
         parser.add_argument("--schedule", type=Path, required=True)
