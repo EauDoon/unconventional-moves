@@ -93,6 +93,8 @@ Use the [source review planner](docs/source-review-plan.md) to see which
 additional checks could support the decision within the reviewer's available effort.
 If two reviewers checked different records, [combine their source reviews](docs/join-source-reviews.md)
 from the saved starting sheet and resolve any conflicting claims before replanning.
+For new assignments, [issue a source review dispatch](docs/dispatch-source-reviews.md)
+so both returns identify the exact sheet and assignment they were given.
 
 ## Explore the experiment atlas
 
