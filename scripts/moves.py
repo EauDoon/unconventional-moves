@@ -19,13 +19,15 @@ from datetime import date
 from urllib.parse import urlsplit
 
 try:
-    from .validate_plan import (MAX_PLAN_BYTES, MOVE_FIELDS, has_visible_text, read_json_file, validate_experiment,
+    from .validate_plan import (MAX_PLAN_BYTES, MOVE_FIELDS, has_visible_text, load_plan_json, read_json_file,
+                                read_regular_bytes, validate_experiment,
                                 validate_plan_data)
     from .validate_response import LABELS as RESPONSE_LABELS, check_response, idea_fields, parse_response, read_response_file
     from .portfolio import analyze_portfolio
     from .versioning import VersionAction
 except ImportError:
-    from validate_plan import (MAX_PLAN_BYTES, MOVE_FIELDS, has_visible_text, read_json_file, validate_experiment,
+    from validate_plan import (MAX_PLAN_BYTES, MOVE_FIELDS, has_visible_text, load_plan_json, read_json_file,
+                               read_regular_bytes, validate_experiment,
                                validate_plan_data)
     from validate_response import LABELS as RESPONSE_LABELS, check_response, idea_fields, parse_response, read_response_file
     from portfolio import analyze_portfolio
@@ -888,6 +890,47 @@ def review_limits(plan: dict, observations: object) -> dict:
             "limitation": "Unused declared bounds are not permission to continue. Earlier stops, actual consent, and human authority still control."}
 
 
+def _read_history_snapshot(path: Path) -> tuple[str, list]:
+    text = read_regular_bytes(path, MAX_PLAN_BYTES).decode("utf-8")
+    records = load_plan_json(text, exact_numbers=True)
+    if not isinstance(records, list):
+        raise ValueError("checkpoint history must be an array")
+    return text, records
+
+
+def reconcile_history(plan: dict, left: list, right: list) -> dict:
+    """Compare two ordered observation files bound to one selected experiment."""
+    move = selected_move(plan)
+
+    def summarize(history: list) -> dict:
+        # An empty restored history has no observation to bind or review.
+        timeline = review_timeline(plan, history) if history else None
+        return {"checkpoints": len(history), "observations_sha256": plan_digest({"observations": history}),
+                "first_stop_checkpoint": timeline["first_stop_checkpoint"] if timeline else None}
+
+    left_summary, right_summary = summarize(left), summarize(right)
+    common = 0
+    difference = None
+    for left_record, right_record in zip(left, right):
+        # The handoff digest distinguishes 1 from 1.0 and includes authored notes.
+        fields = sorted(key for key in left_record if not _same_json(left_record[key], right_record[key]))
+        if fields:
+            difference = {"checkpoint": common + 1, "fields": fields}
+            break
+        common += 1
+    if difference:
+        relationship = "diverged"
+    elif len(left) == len(right):
+        relationship = "identical"
+    elif len(left) > len(right):
+        relationship = "left_extends_right"
+    else:
+        relationship = "right_extends_left"
+    return {"plan_sha256": plan_digest(plan), "move_id": move["id"],
+            "relationship": relationship, "common_checkpoints": common, "first_difference": difference,
+            "left": left_summary, "right": right_summary}
+
+
 def append_checkpoint(plan: dict, observation: object, history: object) -> list:
     if not isinstance(history, list):
         raise ValueError("checkpoint history must be an array")
@@ -1045,6 +1088,12 @@ def main(argv: list[str] | None = None) -> int:
     record.add_argument("observation", type=Path)
     record.add_argument("--history", type=Path)
     record.add_argument("--output", type=Path, required=True)
+    reconcile = commands.add_parser("reconcile-history", help="Compare two personal checkpoint histories before resuming")
+    reconcile.add_argument("plan", type=Path)
+    reconcile.add_argument("left", type=Path)
+    reconcile.add_argument("right", type=Path)
+    reconcile.add_argument("--save-history", type=Path, metavar="NEW_FILE",
+                           help="copy the longer compatible history, or the left file if identical")
     init = commands.add_parser("init", help="Copy a complete synthetic language-practice plan for editing")
     init.add_argument("--contract", choices=sorted(INIT_EXAMPLES), default="v0.2",
                       help="v0.2 (default) copies the bounded experiment example; v0.1 copies the free-text example")
@@ -1184,6 +1233,15 @@ def main(argv: list[str] | None = None) -> int:
             result = append_checkpoint(plan_input(args.plan), json_input(args.observation),
                                        json_input(args.history) if args.history else [])
             emit(json.dumps(result, indent=2) + "\n", args.output)
+        elif args.command == "reconcile-history":
+            plan = plan_input(args.plan)
+            left_text, left = _read_input(_read_history_snapshot, args.left)
+            right_text, right = _read_input(_read_history_snapshot, args.right)
+            result = reconcile_history(plan, left, right)
+            if args.save_history and result["relationship"] != "diverged":
+                emit(right_text if len(right) > len(left) else left_text, args.save_history)
+            emit(json.dumps(result, indent=2) + "\n", None)
+            return 1 if result["relationship"] == "diverged" else 0
         elif args.command == "init":
             plan = plan_input(ROOT / INIT_EXAMPLES[args.contract])
             emit(json.dumps(plan, indent=2) + "\n", args.output)

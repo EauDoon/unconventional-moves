@@ -4,7 +4,7 @@
 Thin wrapper that reads a plan's contract_version and forwards every
 argument to moves.main() unchanged. The shim exists so a v0.2-only
 command (card, debrief, handoff, limits, observation-draft, outcome,
-portfolio, record, screen, select, table, timeline) refuses a v0.1 input, and a
+portfolio, reconcile-history, record, screen, select, table, timeline) refuses a v0.1 input, and a
 v0.1-only command (experiments-draft, promote) refuses a v0.2 input, with
 a clear message at the CLI boundary, instead of letting moves.py raise a
 less specific ValueError after parsing the plan.
@@ -48,7 +48,7 @@ SUPPORTED_VERSIONS = {"unconventional-moves/v0.1", "unconventional-moves/v0.2"}
 # "experiment workflow requires a version 0.2 plan" message.
 V02_REQUIRED_COMMANDS = frozenset({
     "card", "debrief", "handoff", "limits", "observation-draft", "outcome",
-    "record", "screen", "select", "table", "timeline", "portfolio",
+    "record", "reconcile-history", "screen", "select", "table", "timeline", "portfolio",
 })
 
 # Commands that turn a v0.1 plan into a v0.2 revision. moves.py also refuses
