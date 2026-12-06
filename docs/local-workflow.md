@@ -218,6 +218,8 @@ An explicitly supplied history must be a JSON array, including `[]` for an inten
 
 ## Measurement interpretation
 
+When reading a plan or observation, the CLI rejects a JSON decimal if storing it would change the declared value. For example, a reading of `1.9999999999999999` cannot be stored faithfully as a Python float. The CLI reports the input error before comparing it to a target of `2`.
+
 Outcome reviews include the declared metric, baseline, target, direction, and observed value. `change_from_baseline` and `progress_fraction` are decimal strings (or `null` without a measurement). Precision is the one earlier releases used (at least 28 significant digits, and at least each operand's digit count plus the size of its exponent), so `verify-handoff` still accepts their bundles. Where that precision would round a difference, or display a fraction of 1 for a value that is not the target, it widens to at least the combined magnitude range of the baseline, target, and observed value (from the largest leading digit to the smallest trailing digit). Differences therefore stay exact, extreme finite inputs stay finite, and a displayed fraction of 1 means the observed value is the numeric target. Remaining and overrun bounds are always computed exactly. A negative fraction moves away, and values above 1 exceed it. This is descriptive progress, not evidence of causation or permission to continue.
 
 ## Observation drafts
