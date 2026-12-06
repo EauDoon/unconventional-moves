@@ -659,6 +659,26 @@ class SelectionTests(unittest.TestCase):
 
 
 class FullWorkflowTests(unittest.TestCase):
+
+    def test_outcome_refuses_a_reading_that_would_round_onto_the_target(self):
+        plan = ROOT / "examples/bounded-plan.json"
+        sample = json.loads((ROOT / "examples/bounded-outcome.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "observation.json"
+            raw = json.dumps({**sample, "observed_value": "measurement"})
+            for token, expected in (("1.5", False), ("2.0", True), ("1.9999999999999999", None)):
+                with self.subTest(token=token):
+                    path.write_text(raw.replace('"measurement"', token), encoding="utf-8")
+                    result = self.run_cli("outcome", plan, path)
+                    if expected is None:
+                        self.assertEqual(result.returncode, 1)
+                        self.assertIn("decimal cannot be stored without changing its value", result.stderr)
+                        self.assertFalse(result.stdout)
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertIs(json.loads(result.stdout)["target_met"], expected)
+
+
     def run_cli(self, *args):
         return subprocess.run([sys.executable, str(ROOT / "scripts/moves.py"), *map(str, args)],
                               cwd=ROOT, capture_output=True, text=True)
