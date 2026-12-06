@@ -210,6 +210,19 @@ Every row retains `human_review_required`. The entire history is validated befor
 output is created, and existing files are never overwritten. JSON remains the
 default format and existing handoffs are unchanged.
 
+## Compare two copies of a checkpoint history
+
+When a restored copy and a working copy both have records for the same selected move, compare them before recording the next observation.
+
+```sh
+python scripts/moves.py reconcile-history draft.json restored/checkpoints.json working/checkpoints.json
+python scripts/moves.py reconcile-history draft.json restored/checkpoints.json working/checkpoints.json --save-history continued.json
+```
+
+The JSON report gives the count, observation digest and first stop on each side. It counts the shared leading records in order. All fields participate, including notes, missing measurements, stop declarations and numeric representations used by handoff digests. An empty restored array is a zero-record prefix with no observation of its own to bind to a plan.
+
+Equal histories and exact extensions exit 0. An optional save copies the exact bytes of the longer file (the left file for equal histories) to a fresh path, ready for `timeline` or `record --history`. Existing paths are refused. If the records diverge, exit 1 accompanies a report naming the first differing checkpoint and fields. Keep both originals and review that checkpoint before choosing a history. A malformed history or an observation belonging to another plan revision or move fails before a report or file is written. A match compares the two supplied histories only. It cannot establish completeness or authorize continuing after a stop.
+
 ## Record cumulative checkpoints
 
 Use `python scripts/moves.py record draft.json observation.json --output checkpoints.json` to begin a checkpoint history. Add `--history checkpoints.json --output next-checkpoints.json` for the next observation. The complete history is validated before a new file is created. Existing history is never rewritten. Reports may retain honest after-stop observations; recording one does not authorize activity after a stop.
