@@ -23,6 +23,78 @@ def run(*args):
                           text=True, encoding="utf-8", env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
 
 
+class ReconcileHistoryTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.work = Path(temporary.name)
+        self.plan = CORPUS / "record-plan.json"
+        self.history = json.loads((CORPUS / "record-checkpoints.json").read_text(encoding="utf-8"))
+        self.left = self.work / "left.json"
+        self.right = self.work / "right.json"
+        self.saved = self.work / "saved.json"
+
+    def compare(self, left, right, *extra):
+        self.left.write_bytes(json.dumps(left, indent=2).replace("\n", "\r\n").encode("utf-8"))
+        self.right.write_bytes(json.dumps(right, sort_keys=True).encode("utf-8"))
+        return run("reconcile-history", self.plan, self.left, self.right, *extra)
+
+    def test_either_prefix_can_be_saved_and_replayed(self):
+        self.history[0]["stop_triggered"] = True
+        for left, right, relation in ((self.history[:1], self.history, "right_extends_left"),
+                                      (self.history, self.history[:1], "left_extends_right"),
+                                      (self.history, self.history, "identical"),
+                                      ([], self.history, "right_extends_left"),
+                                      ([], [], "identical")):
+            with self.subTest(relation=relation, left=len(left), right=len(right)):
+                result = self.compare(left, right, "--save-history", self.saved)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["relationship"], relation)
+                self.assertEqual(report["common_checkpoints"], min(len(left), len(right)))
+                self.assertIsNone(report["first_difference"])
+                expected = left if len(left) >= len(right) else right
+                source = self.left if len(left) >= len(right) else self.right
+                self.assertEqual(self.saved.read_bytes(), source.read_bytes())
+                if expected:
+                    replay = run("timeline", self.plan, self.saved)
+                    self.assertEqual(replay.returncode, 0, replay.stderr)
+                    self.assertEqual(json.loads(replay.stdout)["first_stop_checkpoint"], 1)
+                    self.assertEqual(report["left" if left else "right"]["first_stop_checkpoint"], 1)
+                self.saved.unlink()
+
+    def test_divergence_compares_full_records_in_original_order(self):
+        for field, value in (("notes", "Different synthetic note."), ("observed_value", None),
+                             ("active_minutes", float(self.history[1]["active_minutes"]))):
+            with self.subTest(field=field):
+                alternative = [self.history[0], {**self.history[1], field: value}]
+                result = self.compare(self.history, alternative, "--save-history", self.saved)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["relationship"], "diverged")
+                self.assertEqual(report["common_checkpoints"], 1)
+                self.assertEqual(report["first_difference"], {"checkpoint": 2, "fields": [field]})
+                self.assertNotIn("Different synthetic note.", result.stdout)
+                self.assertFalse(self.saved.exists())
+                self.assertEqual(json.loads(self.left.read_bytes()), self.history)
+                self.assertEqual(json.loads(self.right.read_bytes()), alternative)
+
+    def test_invalid_or_unbound_history_and_existing_output_are_refused(self):
+        earlier_difference = {**self.history[0], "notes": "Another synthetic note."}
+        for invalid in ([earlier_difference, {**self.history[1], "plan_sha256": "b" * 64}],
+                        [earlier_difference, {**self.history[1], "move_id": "move-02"}],
+                        list(reversed(self.history)), {"observations": self.history}):
+            result = self.compare(self.history, invalid, "--save-history", self.saved)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, "")
+            self.assertFalse(self.saved.exists())
+        self.saved.write_text("prior report", encoding="utf-8")
+        result = self.compare(self.history, self.history, "--save-history", self.saved)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(self.saved.read_text(encoding="utf-8"), "prior report")
+
+
 class Release030CorpusTests(unittest.TestCase):
     def test_every_fixture_matches_its_recorded_digest(self):
         listed = {}

@@ -11,6 +11,7 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- [Compare personal checkpoint histories](docs/local-workflow.md#compare-two-copies-of-a-checkpoint-history) and save a compatible continuation to a new file. Divergent histories report the first differing checkpoint and fields.
 - [Issue a review dispatch](docs/dispatch-source-reviews.md) before independent checks begin. The collector verifies the original starting sheet, assignment and both return slots before combining the edits.
 - [Combine two reviewers’ source checks](docs/join-source-reviews.md) from a shared starting sheet. Preserve completed check references, review competing claims or prices, and pass the resulting v1 sheet to the existing planner.
 
