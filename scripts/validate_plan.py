@@ -161,7 +161,7 @@ def read_regular_bytes(path: Path, max_bytes: int) -> bytes:
     return raw
 
 
-def read_json_file(path: Path, *, exact_numbers: bool = False) -> object:
+def read_json_file(path: Path, *, exact_numbers: bool = True) -> object:
     return load_plan_json(read_regular_bytes(path, MAX_PLAN_BYTES).decode("utf-8"), exact_numbers=exact_numbers)
 
 
