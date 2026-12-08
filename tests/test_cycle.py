@@ -210,6 +210,18 @@ class CheckpointReviewTests(unittest.TestCase):
         self.assertTrue(result["independence_review_required"])
         self.assertEqual(result["repeated_url_groups"], [])
 
+    def test_equivalent_publisher_spellings_share_a_group_without_losing_accents(self):
+        names = ("Café Press", "Cafe\u0301 Press", "Cafe Press")
+        self.plan["sources"] = [{"title": "Synthetic source", "url": f"https://example.org/{i}",
+                                 "publisher": name, "supports": "Practice hypothesis"}
+                                for i, name in enumerate(names)]
+        original = copy.deepcopy(self.plan)
+        report = moves.audit_sources(self.plan, "2026-09-11", 30)
+        self.assertEqual(report["shared_declared_publisher_groups"], [[1, 2]])
+        self.assertTrue(report["independence_review_required"])
+        self.assertEqual(report["repeated_url_groups"], [])
+        self.assertEqual(self.plan, original)
+
     def test_repeated_urls_ignore_default_and_empty_ports(self):
         urls = [
             "https://example.org/Study#one",
