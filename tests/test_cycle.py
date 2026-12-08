@@ -200,6 +200,35 @@ class CheckpointReviewTests(unittest.TestCase):
         self.assertTrue(result["human_verification_required"])
         self.assertEqual(len(result["sources"]), 4)
 
+    def test_source_review_window_preserves_claims_and_excludes_future_sources(self):
+        dates = ["2024-02-27", "2024-02-28", "2024-03-01", "2024-02-29", "invalid"]
+        self.plan["sources"] = [
+            {"title": "Synthetic citation", "url": f"https://example.org/{index}", "date": day,
+             "supports": "Practice" if index < 3 else "practice"}
+            for index, day in enumerate(dates)]
+        baseline = moves.audit_sources(self.plan, "2024-02-29", 2)
+        extended = moves.audit_sources(self.plan, "2024-02-29", 2, "2024-03-02")
+        window = extended.pop("review_window")
+        self.assertEqual(extended, baseline)
+        self.assertEqual(window, {"through": "2024-03-02", "claims": [
+            {"supports": "Practice", "sources": [1, 2, 3], "within_at_start": [1, 2], "within_at_end": [],
+             "first_uncovered": "2024-03-02"},
+            {"supports": "practice", "sources": [4, 5], "within_at_start": [4], "within_at_end": [4],
+             "first_uncovered": None}]})
+
+    def test_review_window_accepts_last_representable_day_and_empty_claims(self):
+        self.plan["sources"] = []
+        def audit(through):
+            return moves.audit_sources(self.plan, "9999-12-31", 0, through)["review_window"]
+        self.assertEqual(audit("9999-12-31")["claims"], [])
+        self.plan["sources"] = [
+            {"title": "Synthetic citation", "url": "https://example.org/", "supports": "Days", "date": "9999-12-31"}]
+        self.assertIsNone(audit("9999-12-31")["claims"][0]["first_uncovered"])
+        self.plan["sources"][0].pop("date")
+        self.assertEqual(audit("9999-12-31")["claims"][0]["first_uncovered"], "9999-12-31")
+        with self.assertRaisesRegex(ValueError, "on or after"):
+            audit("9999-12-30")
+
     def test_publishers_that_differ_by_format_characters_are_grouped(self):
         names = ("Example Publisher", "Example\u200b Publisher", "ExamplePublisher", "Example\u200bPublisher", "Other House")
         self.plan["sources"] = [{"title": "Synthetic language source", "url": f"https://example.org/source-{index}",
