@@ -720,7 +720,7 @@ def audit_sources(plan: dict, as_of: str, max_age_days: int) -> dict:
         visible_publisher = "".join(
             character for character in source.get("publisher", "") if unicodedata.category(character) != "Cf"
         )
-        publisher_key = " ".join(visible_publisher.casefold().split())
+        publisher_key = " ".join(unicodedata.normalize("NFC", visible_publisher).casefold().split())
         if publisher_key:
             publishers.setdefault(publisher_key, []).append(index)
         declared = source.get("date", "")

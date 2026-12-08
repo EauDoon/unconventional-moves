@@ -9,6 +9,10 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+### Fixed
+
+- Source audits group canonically equivalent Unicode spellings of the same declared publisher, including accented names copied from different systems.
+
 ### Added
 
 - [Compare personal checkpoint histories](docs/local-workflow.md#compare-two-copies-of-a-checkpoint-history) and save a compatible continuation to a new file. Divergent histories report the first differing checkpoint and fields.
