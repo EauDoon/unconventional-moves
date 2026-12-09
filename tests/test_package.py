@@ -252,51 +252,48 @@ class PackageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "at most 64 characters"):
                 version_for(root)
 
-    def test_package_version_cannot_escape_artifact_paths(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            version_path = root / "VERSION"
-            version_path.write_text("1.2.3\n", encoding="utf-8")
+    def test_version_grammar_is_checked_before_use(self):
+        # Supply VERSION contents to the actual reader without deriving any artifact path.
+        root = Path("synthetic-project")
+        with patch.object(Path, "read_text", return_value="1.2.3\n"):
             self.assertEqual(version_for(root), "1.2.3")
 
-            for invalid in (
-                "",
-                "1.2",
-                "01.2.3",
-                "1.2.3-alpha",
-                "v1.2.3",
-                " 1.2.3",
-                "1.2.3 ",
-                "1.2.3\n\n",
-                "../../../escape",
-                "1.2.3/../../escape",
-                "1.2.3:*?",
-                OVERLONG_VERSION,
-            ):
-                with self.subTest(version=invalid):
-                    version_path.write_text(invalid, encoding="utf-8")
-                    with self.assertRaisesRegex(ValueError, "semantic X.Y.Z"):
-                        version_for(root)
+        for invalid in (
+            "",
+            "1.2",
+            "01.2.3",
+            "1.2.3-alpha",
+            "v1.2.3",
+            " 1.2.3",
+            "1.2.3 ",
+            "1.2.3\n\n",
+            "../../../escape",
+            "1.2.3/../../escape",
+            "1.2.3:*?",
+            OVERLONG_VERSION,
+        ):
+            with self.subTest(version=invalid), patch.object(Path, "read_text", return_value=invalid):
+                with self.assertRaisesRegex(ValueError, "semantic X.Y.Z"):
+                    version_for(root)
 
-    def test_invalid_version_creates_no_output_directory(self):
+    def test_unsupported_release_labels_leave_valid_package_inputs_unchanged(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td) / "project"
             (root / "scripts").mkdir(parents=True)
             shutil.copy2(ROOT / "scripts/package.py", root / "scripts/package.py")
             shutil.copy2(ROOT / "scripts/versioning.py", root / "scripts/versioning.py")
-            (root / "package-manifest.json").write_text("[]", encoding="utf-8")
+            (root / "guide.txt").write_bytes(b"Release notes\n")
+            (root / "package-manifest.json").write_text(json.dumps(["guide.txt"]), encoding="utf-8")
             output = root / "dist"
 
             for invalid in (
-                "../../../escape\n",
+                "1.2.3-rc.1\n",
                 f"{OVERLONG_VERSION}\n",
             ):
                 with self.subTest(version=invalid.rstrip("\n")):
                     (root / "VERSION").write_text(invalid, encoding="utf-8")
-                    before = {
-                        path.relative_to(root).as_posix()
-                        for path in root.rglob("*")
-                    }
+                    before = {path.relative_to(root): path.read_bytes() if path.is_file() else None
+                              for path in root.rglob("*")}
 
                     # Importing the copied versioning.py must not add a
                     # bytecode cache to the snapshot; only package output counts.
@@ -314,12 +311,33 @@ class PackageTests(unittest.TestCase):
                     self.assertNotIn("Traceback", result.stderr)
                     self.assertFalse(output.exists())
                     self.assertEqual(
-                        {
-                            path.relative_to(root).as_posix()
-                            for path in root.rglob("*")
-                        },
+                        {path.relative_to(root): path.read_bytes() if path.is_file() else None
+                         for path in root.rglob("*")},
                         before,
                     )
+            (root / "VERSION").write_text("1.2.3\n", encoding="utf-8")
+            accepted = subprocess.run([sys.executable, "-B", str(root / "scripts/package.py"), "--output", str(output)],
+                                      capture_output=True, text=True)
+            self.assertEqual(accepted.returncode, 0, accepted.stderr)
+            self.assertTrue((output / "unconventional-moves-1.2.3.zip").is_file())
+
+    def test_packaging_stops_at_the_version_reader_before_inspecting_output(self):
+        # A rejected version has no usable return value. No caller needs the raw
+        # VERSION text or a destination lookup to handle that rejection.
+        real_resolve = Path.resolve
+        def source_location(path, *args, **kwargs):
+            self.assertEqual(path, Path(package_main.__code__.co_filename))
+            return real_resolve(path, *args, **kwargs)
+
+        with contextlib.ExitStack() as scope:
+            rejected = scope.enter_context(patch("scripts.package.version_for", side_effect=ValueError("unsupported")))
+            scope.enter_context(patch.object(sys, "argv", ["package.py", "--output", "sample-package"]))
+            scope.enter_context(patch.object(Path, "resolve", source_location))
+            for method in ("read_text", "read_bytes", "open", "is_symlink", "exists", "mkdir"):
+                scope.enter_context(patch.object(Path, method, side_effect=AssertionError(f"unexpected {method}")))
+            with self.assertRaisesRegex(ValueError, "unsupported"):
+                package_main()
+            rejected.assert_called_once_with(ROOT)
 
     def test_invalid_rebuild_preserves_previous_release(self):
         with tempfile.TemporaryDirectory() as td:

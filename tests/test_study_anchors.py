@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -12,6 +13,11 @@ import study_anchors as anchors
 import study_archive as archive
 import study_exchange as exchange
 import study_merge as merge
+
+try:
+    from . import test_study_reconcile as forks
+except ImportError:
+    import test_study_reconcile as forks
 
 
 class AnchorTests(unittest.TestCase):
@@ -55,20 +61,6 @@ class AnchorTests(unittest.TestCase):
 
     def compare(self, current, *, later=1):
         return anchors.compare_target(self.join, self.revision, current, self.revision + later)
-
-    def test_rehashed_unchosen_reference_is_detected_at_exact_and_later_revisions(self):
-        forged = deepcopy(self.join)
-        receipt = forged["reconciliations"][0]
-        receipt["proposal"]["conflicts"][0]["right"][0]["reference"] = "different private record"
-        receipt["proposal_sha256"] = exchange.proposal_digest(receipt["inputs"], receipt["proposal"])
-        for offset, mode in ((0, "exact"), (9, "later")):
-            with self.subTest(mode=mode):
-                archive.validate_state(forged, self.revision + offset)
-                report = self.compare(forged, later=offset)
-                self.assertFalse(report["matches"])
-                self.assertEqual(report["mode"], mode)
-                self.assertIn({"path": "/reconciliations/0/proposal/conflicts/0/right/0/reference", "kind": "changed"},
-                              report["differences"])
 
     def test_draft_reservations_can_change_while_frozen_reservations_and_trial_set_are_anchored(self):
         draft = self.make_round({}, parent=self.round)
@@ -164,6 +156,71 @@ class AnchorTests(unittest.TestCase):
         self.assertEqual(detail["path"], "/list")
         self.assertTrue(detail["path_truncated"])
         self.assertEqual(len(detail["path_sha256"]), 64)
+
+
+class IndependentAnchorTests(unittest.TestCase):
+    def test_unchosen_source_reference_is_compared_at_exact_and_later_revisions(self):
+        study = forks.ReconciliationTests()
+        self.addCleanup(study.doCleanups)
+        study.setUp()
+        study.make_base()
+        left = study.edit_branch("left", "card-02", 3, 0)
+        sources = [study.base, left]
+        histories = []
+        for name in ("morning", "evening"):
+            study.fresh_destination(name + "-right")
+            study.cli("fork", study.base[0], "--sha256", study.base[1], "--name", "right")
+            study.cli("correct", "first", "move-01", "card-02", "--expected-value", 3, "--value", 2,
+                      "--by", "right reviewer", "--reason", "Recounted the record", "--reference", name + " notebook")
+            right = study.archive(name + "-source")
+            sources.append(right)
+            args = study.merge_args(left, right)
+            study.fresh_destination(name + "-join")
+            proposal = study.cli("reconcile-plan", *args)
+            decisions = study.save(name + "-decision.json", {"proposal_sha256": proposal["proposal_sha256"],
+                                                             "resolutions": [study.decide(proposal, "left")]})
+            study.cli("reconcile", *args, "--decisions", decisions)
+            exact_archive = study.archive(name + "-exact")
+            exact = archive.read_archive(*exact_archive)
+            study.cli("adjudicate", "first", "move-01", "iterate", "--by", "editor",
+                      "--reason", "Review the correction", "--reference", "review notes")
+            later = archive.read_archive(*study.archive(name + "-later"))
+            self.assertEqual(later["revision"], exact["revision"] + 1)
+            histories.append((exact_archive, exact, later))
+
+        self.assertEqual(histories[0][1]["revision"], histories[1][1]["revision"])
+        reference_path = ("reconciliations", 0, "proposal", "conflicts", 0, "right", 0, "reference")
+        right_digest_path = ("reconciliations", 0, "inputs", "right", "sha256")
+        compare_field = anchors._Comparison.exact
+        for index, (exact_archive, exact, later) in enumerate(histories):
+            own_source = archive.read_archive(*exact_archive)
+            other = histories[1 - index][1]
+            for target, mode in ((exact, "exact"), (later, "later")):
+                with self.subTest(history=index, mode=mode):
+                    compared = {}
+
+                    def observe(comparison, expected, actual, path):
+                        if path in (reference_path, right_digest_path):
+                            compared[path] = (expected, actual)
+                        return compare_field(comparison, expected, actual, path)
+
+                    with patch.object(anchors._Comparison, "exact", observe):
+                        own = anchors.compare_target(own_source["state"], own_source["revision"],
+                                                     target["state"], target["revision"])
+                    self.assertEqual((own["matches"], own["mode"], own["differences"]), (True, mode, []))
+                    receipt = own_source["state"]["reconciliations"][0]
+                    right_digest = receipt["inputs"]["right"]["sha256"]
+                    reference = receipt["proposal"]["conflicts"][0]["right"][0]["reference"]
+                    self.assertEqual(compared, {right_digest_path: (right_digest, right_digest),
+                                                reference_path: (reference, reference)})
+                    crossed = anchors.compare_target(other["state"], other["revision"],
+                                                     target["state"], target["revision"])
+                    self.assertFalse(crossed["matches"])
+                    self.assertEqual(crossed["mode"], mode)
+                    self.assertIn({"path": "/reconciliations/0/proposal/conflicts/0/right/0/reference",
+                                   "kind": "changed"}, crossed["differences"])
+        for path, digest in sources:
+            archive.read_archive(path, digest)
 
 
 if __name__ == "__main__":
