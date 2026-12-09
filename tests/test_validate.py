@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -173,6 +173,42 @@ class WorkflowPinTests(unittest.TestCase):
         self.assertLess(text.index("--check-tag"), text.index("gh release create"))
         for permission in ("contents: write", "id-token: write", "attestations: write"):
             self.assertIn(permission, text)
+
+
+def inspect_memory_document(markdown, resolutions, *, document="README.md", allowed_existence=()):
+    """Exercise the real checker while keeping every document and target in memory."""
+    resolve_calls, exists_calls = [], []
+
+    class DocumentPath(PurePosixPath):
+        def __fspath__(self):
+            raise AssertionError("virtual document reached a host filesystem API")
+
+        def read_text(self, encoding):
+            if self != source or encoding != "utf-8":
+                raise AssertionError(f"unexpected file read: {self}")
+            return markdown
+
+        def resolve(self):
+            resolve_calls.append(str(self))
+            if self == root:
+                return root
+            return DocumentPath(resolutions[str(self)])
+
+        def exists(self):
+            exists_calls.append(str(self))
+            if str(self) not in allowed_existence:
+                raise AssertionError(f"unexpected existence lookup: {self}")
+            return True
+
+    root = DocumentPath("/edition")
+    source = root / document
+    with contextlib.ExitStack() as scope:
+        scope.enter_context(patch("validate.project_files", return_value=[source]))
+        for operation in ("os.stat", "os.lstat", "os.readlink", "os.scandir", "os.listdir", "io.open", "builtins.open"):
+            scope.enter_context(patch(operation, side_effect=AssertionError(f"unexpected host call: {operation}")))
+        checker = Checker(root)
+        checker.check_links()
+    return checker, resolve_calls, exists_calls
 
 
 class ValidateTests(unittest.TestCase):
@@ -381,40 +417,69 @@ class ValidateTests(unittest.TestCase):
             parent = Path(directory)
             root = parent / "repo"
             root.mkdir()
-            (parent / "outside.md").write_text("outside\n", encoding="utf-8")
+            companion = parent / "companion-notes.txt"
+            companion.write_bytes(b"Notes from the companion project")
             (root / "README.md").write_text(
-                "[outside](../outside.md)\n",
+                "[companion notes](../companion-notes.txt)\n",
                 encoding="utf-8",
             )
 
             checker = Checker(root)
             checker.check_links()
 
-            self.assertIn(
-                "link stays inside repo: README.md -> ../outside.md",
-                checker.failures,
-            )
+            self.assertEqual(checker.failures, ["link stays inside repo: README.md -> ../companion-notes.txt"])
+            self.assertFalse(any(line.startswith("link exists:") for line in checker.checks + checker.failures))
+            self.assertEqual(companion.read_bytes(), b"Notes from the companion project")
 
-    def test_encoded_escape_is_rejected_despite_literal_decoy(self) -> None:
+    def test_encoded_parent_selects_the_canonical_in_project_document(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            parent = Path(directory)
-            root = parent / "repo"
-            decoy = root / "%2e%2e"
-            decoy.mkdir(parents=True)
-            (decoy / "outside.md").write_text("decoy\n", encoding="utf-8")
-            (parent / "outside.md").write_text("outside\n", encoding="utf-8")
-            (root / "README.md").write_text(
-                "[outside](%2e%2e/outside.md)\n",
-                encoding="utf-8",
-            )
+            root = Path(directory)
+            chapter = root / "chapter"
+            literal = chapter / "%2e%2e"
+            literal.mkdir(parents=True)
+            normal = root / "overview.txt"
+            alternate = literal / "overview.txt"
+            normal.write_bytes(b"Project overview")
+            alternate.write_bytes(b"Different local document")
+            (chapter / "guide.md").write_text("[overview](%2e%2e/overview.txt)\n", encoding="utf-8")
 
-            checker = Checker(root)
-            checker.check_links()
+            # The scanner resolves a valid chapter-to-overview reference with the host
+            # filesystem. Observe the actual existence lookup and its real result.
+            checked = []
+            original_exists = Path.exists
+            def observed_exists(path):
+                checked.append(path)
+                return original_exists(path)
+            with patch.object(Path, "exists", observed_exists):
+                checker = Checker(root)
+                checker.check_links()
+            self.assertEqual(checker.failures, [])
+            self.assertEqual(checked, [normal.resolve()])
+            self.assertEqual(normal.read_bytes(), b"Project overview")
+            self.assertEqual(alternate.read_bytes(), b"Different local document")
 
-            self.assertIn(
-                "link stays inside repo: README.md -> %2e%2e/outside.md",
-                checker.failures,
-            )
+    def test_encoded_reference_uses_resolved_membership_before_existence(self) -> None:
+        raw = "%2e%2e/overview.txt"
+        decoded = "/edition/chapter/../overview.txt"
+        # A reference from a chapter to its project's overview is legitimate.
+        # Supply the already-resolved ownership fact independently. A refusal
+        # must not consult the existence of any spelling, however it was authored.
+        checker, resolved, checked = inspect_memory_document(
+            f"[overview]({raw})", {decoded: "/companion/overview.txt"}, document="chapter/guide.md")
+        self.assertEqual(resolved, ["/edition", decoded])
+        self.assertEqual(checked, [])
+        self.assertEqual(checker.failures, ["link stays inside repo: chapter/guide.md -> " + raw])
+
+    def test_alias_parent_navigation_uses_the_canonical_project_location(self) -> None:
+        # A saved alias can point two levels deeper than its own spelling. Preserve
+        # the host resolver's decision even when counting lexical parents disagrees.
+        raw = "alias/../../overview.txt"
+        actual = "/edition/overview.txt"
+        checker, resolved, checked = inspect_memory_document(
+            f"[overview]({raw})", {"/edition/" + raw: actual}, allowed_existence={actual})
+        self.assertEqual(checker.failures, [])
+        self.assertEqual(resolved, ["/edition", "/edition/" + raw])
+        self.assertEqual(checked, [actual])
 
     def test_encoded_and_angle_bracket_links_with_spaces_are_valid(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -475,42 +540,20 @@ class ValidateTests(unittest.TestCase):
             )
 
     def test_balanced_parentheses_cannot_hide_outside_link(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            parent = Path(directory)
-            root = parent / "repo"
-            root.mkdir()
-            (parent / "outside(foo).md").write_text("outside\n", encoding="utf-8")
-            (root / "README.md").write_text(
-                "[outside](../outside(foo).md)\n",
-                encoding="utf-8",
-            )
-
-            checker = Checker(root)
-            checker.check_links()
-
-            self.assertIn(
-                "link stays inside repo: README.md -> ../outside(foo).md",
-                checker.failures,
-            )
+        target = "../outside(foo).md"
+        checker, resolved, checked = inspect_memory_document(
+            "[outside](../outside(foo).md)\n", {"/edition/" + target: "/outside(foo).md"})
+        self.assertEqual(resolved, ["/edition", "/edition/" + target])
+        self.assertEqual(checked, [])
+        self.assertEqual(checker.failures, ["link stays inside repo: README.md -> " + target])
 
     def test_escaped_parentheses_cannot_hide_outside_link(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            parent = Path(directory)
-            root = parent / "repo"
-            root.mkdir()
-            (parent / "outside(foo).md").write_text("outside\n", encoding="utf-8")
-            (root / "README.md").write_text(
-                "[outside](../outside\\(foo\\).md)\n",
-                encoding="utf-8",
-            )
-
-            checker = Checker(root)
-            checker.check_links()
-
-            self.assertIn(
-                "link stays inside repo: README.md -> ../outside(foo).md",
-                checker.failures,
-            )
+        target = "../outside(foo).md"
+        checker, resolved, checked = inspect_memory_document(
+            "[outside](../outside\\(foo\\).md)\n", {"/edition/" + target: "/outside(foo).md"})
+        self.assertEqual(resolved, ["/edition", "/edition/" + target])
+        self.assertEqual(checked, [])
+        self.assertEqual(checker.failures, ["link stays inside repo: README.md -> " + target])
 
     def test_internal_links_with_parentheses_remain_valid(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -550,24 +593,12 @@ class ValidateTests(unittest.TestCase):
             )
 
     def test_reference_definition_outside_repository_is_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            parent = Path(directory)
-            root = parent / "repo"
-            root.mkdir()
-            (parent / "outside(foo).md").write_text("outside\n", encoding="utf-8")
-            (root / "README.md").write_text(
-                "[outside][reference]\n\n"
-                "[reference]: ../outside\\(foo\\).md \"Outside\"\n",
-                encoding="utf-8",
-            )
-
-            checker = Checker(root)
-            checker.check_links()
-
-            self.assertIn(
-                "link stays inside repo: README.md -> ../outside(foo).md",
-                checker.failures,
-            )
+        target = "../outside(foo).md"
+        checker, resolved, checked = inspect_memory_document(
+            "[outside][reference]\n\n[reference]: ../outside\\(foo\\).md \"Outside\"\n", {"/edition/" + target: "/outside(foo).md"})
+        self.assertEqual(resolved, ["/edition", "/edition/" + target])
+        self.assertEqual(checked, [])
+        self.assertEqual(checker.failures, ["link stays inside repo: README.md -> " + target])
 
     def test_internal_reference_definitions_remain_valid(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -592,47 +623,22 @@ class ValidateTests(unittest.TestCase):
             )
 
     def test_file_url_with_host_cannot_leave_the_repository(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "README.md").write_text(
-                "[outside](file://localhost/etc/passwd)\n",
-                encoding="utf-8",
-            )
-
-            checker = Checker(root)
-            checker.check_links()
-
-            self.assertTrue(
-                any(
-                    item.startswith("link stays inside repo:") and "file://localhost/etc/passwd" in item
-                    for item in checker.failures
-                ),
-                checker.failures,
-            )
+        location = "/companion/notes.md"
+        raw = "file://localhost" + location
+        checker, resolved, checked = inspect_memory_document(
+            f"[notes]({raw})", {location: location})
+        self.assertEqual(resolved, ["/edition", location])
+        self.assertEqual(checked, [])
+        self.assertEqual(checker.failures, ["link stays inside repo: README.md -> " + raw])
 
     def test_encoded_null_in_link_fails_closed(self) -> None:
-        # NUL, another C0 control, a line feed, DEL, and a zero-width space.
-        # The result must not depend on whether Path.resolve() raises, which
-        # differs between Python versions.
         for encoded in ("%00", "%01", "%0a", "%7f", "%e2%80%8b"):
-            with self.subTest(encoded=encoded), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                (root / "README.md").write_text(
-                    f"[outside]({encoded}../outside.md)\n",
-                    encoding="utf-8",
-                )
-
-                checker = Checker(root)
-                checker.check_links()
-
-                self.assertTrue(
-                    any("link target is valid:" in item for item in checker.failures),
-                    checker.failures,
-                )
-                self.assertFalse(
-                    any(item.startswith("link exists:") for item in checker.checks + checker.failures),
-                    checker.checks + checker.failures,
-                )
+            with self.subTest(encoded=encoded):
+                raw = "guide" + encoded + ".md"
+                checker, resolved, checked = inspect_memory_document(f"[guide]({raw})", {})
+                self.assertEqual(resolved, ["/edition"])
+                self.assertEqual(checked, [])
+                self.assertEqual(checker.failures, ["link target is valid: README.md -> " + raw])
 
     def test_virtual_environments_and_caches_are_not_scanned(self) -> None:
         # Write the dash as an escape: a literal one would fail this repository's own check.
