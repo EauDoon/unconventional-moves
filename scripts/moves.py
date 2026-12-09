@@ -15,7 +15,7 @@ import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 from decimal import Decimal, Inexact, localcontext
-from datetime import date
+from datetime import date, timedelta
 from urllib.parse import urlsplit
 
 try:
@@ -709,7 +709,30 @@ def _citation_url_key(value: str) -> str:
     return parsed._replace(scheme=scheme, netloc=netloc, path=path, fragment="").geturl()
 
 
-def audit_sources(plan: dict, as_of: str, max_age_days: int) -> dict:
+def source_review_window(plan: dict, sources: list, reference: date, through: date, max_age_days: int) -> dict:
+    """Project the age of citations already within the threshold on the reference date."""
+    duration = (through - reference).days
+    if duration < 0:
+        raise ValueError("review-through must be on or after as-of")
+    claims = {}
+    for source, audit in zip(plan["sources"], sources):
+        claims.setdefault(source["supports"], []).append(audit)
+    rows = []
+    for claim, citations in claims.items():
+        current = [row for row in citations if row["status"] == "within_declared_threshold"]
+        at_end = [row["source"] for row in current if row["age_days"] + duration <= max_age_days]
+        first_uncovered = None
+        if not at_end:
+            # If none qualify today, review now. Otherwise the youngest citation ages out last.
+            days_left = max((max_age_days - row["age_days"] for row in current), default=-1)
+            first_uncovered = (reference + timedelta(days=days_left + 1)).isoformat()
+        rows.append({"supports": claim, "sources": [row["source"] for row in citations],
+                     "within_at_start": [row["source"] for row in current], "within_at_end": at_end,
+                     "first_uncovered": first_uncovered})
+    return {"through": through.isoformat(), "claims": rows}
+
+
+def audit_sources(plan: dict, as_of: str, max_age_days: int, review_through: str | None = None) -> dict:
     reference = iso_date(as_of)
     if type(max_age_days) is not int or not 0 <= max_age_days <= 36500:
         raise ValueError("max age must be an integer from 0 to 36500 days")
@@ -720,7 +743,7 @@ def audit_sources(plan: dict, as_of: str, max_age_days: int) -> dict:
         visible_publisher = "".join(
             character for character in source.get("publisher", "") if unicodedata.category(character) != "Cf"
         )
-        publisher_key = " ".join(visible_publisher.casefold().split())
+        publisher_key = " ".join(unicodedata.normalize("NFC", visible_publisher).casefold().split())
         if publisher_key:
             publishers.setdefault(publisher_key, []).append(index)
         declared = source.get("date", "")
@@ -733,12 +756,15 @@ def audit_sources(plan: dict, as_of: str, max_age_days: int) -> dict:
                 status = "date_invalid"
         sources.append({"source": index, "title": source["title"], "declared_date": declared or None,
                         "age_days": age, "status": status})
-    return {"plan_sha256": plan_digest(plan), "as_of": as_of, "max_age_days": max_age_days,
+    report = {"plan_sha256": plan_digest(plan), "as_of": as_of, "max_age_days": max_age_days,
             "repeated_url_groups": [indices for indices in urls.values() if len(indices) > 1],
             "shared_declared_publisher_groups": [indices for indices in publishers.values() if len(indices) > 1],
             "independence_review_required": any(len(indices) > 1 for indices in [*urls.values(), *publishers.values()]),
             "sources": sources, "sources_absent": not sources, "human_verification_required": True,
             "limitation": "Dates are user-declared. No URL was opened and no publisher, claim, relevance, or actual currency was verified."}
+    if review_through is not None:
+        report["review_window"] = source_review_window(plan, sources, reference, iso_date(review_through), max_age_days)
+    return report
 
 
 def review_timeline(plan: dict, observations: object) -> dict:
@@ -1152,6 +1178,8 @@ def main(argv: list[str] | None = None) -> int:
     sources.add_argument("plan", type=Path)
     sources.add_argument("--as-of", type=iso_date_argument, required=True)
     sources.add_argument("--max-age-days", type=bounded_int(0, 36500), required=True)
+    sources.add_argument("--review-through", type=iso_date_argument,
+                         help="show when each declared claim loses all currently in-window citations through this date")
     sources.add_argument("--output", type=Path)
     screen = commands.add_parser("screen", help="Shortlist declared bounds without ranking or selecting moves")
     screen.add_argument("plan", type=Path)
@@ -1284,7 +1312,7 @@ def main(argv: list[str] | None = None) -> int:
                                   args.max_start_hours, args.max_duration_hours)
             emit(json.dumps(result, indent=2) + "\n", args.output)
         elif args.command == "sources":
-            result = audit_sources(plan_input(args.plan), args.as_of, args.max_age_days)
+            result = audit_sources(plan_input(args.plan), args.as_of, args.max_age_days, args.review_through)
             emit(json.dumps(result, indent=2) + "\n", args.output)
         elif args.command == "limits":
             result = review_limits(plan_input(args.plan), json_input(args.observations))

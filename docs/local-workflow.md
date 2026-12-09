@@ -169,6 +169,19 @@ Missing, invalid, future, and older dates are distinguished. A date within the t
 
 The source audit also groups repeated URLs (ignoring fragments, host case, and default or empty ports, and treating an empty http or https path as `/`) and equal declared publisher names (ignoring case, repeated whitespace, and format characters such as zero-width spaces). Groups use the original one-based source positions and preserve every citation. Different URL paths, queries, and non-default ports remain distinct. These prompts identify possible repeated support; neither an empty group list nor different publisher names establish independent evidence.
 
+### Schedule the next source review
+
+Before handing off a plan for a future review, project the age of the citations available today.
+
+```sh
+python scripts/moves_cli.py sources draft.json --as-of 2026-12-08 --max-age-days 10 \
+    --review-through 2026-12-16 --output source-calendar.json
+```
+
+For each exact `supports` statement, `review_window.claims` lists all citation positions and the positions within the age limit at the start and end. `first_uncovered` is the first date in the inclusive window with no qualifying citation for that statement. A null date means at least one citation stays within the limit through the requested end. A claim with no qualifying citations starts uncovered on the reference date.
+
+For instance, a December 4 citation under a ten-day limit still qualifies on December 14. If it is the last qualifying citation for a statement, schedule its review by December 15. Sources dated after December 8, or with missing or invalid dates, cannot extend this projection. Differently worded statements stay separate. Grouping by declared wording and publication dates does not establish that a citation supports a claim or comes from an independent publisher. A review end before the reference date is refused.
+
 ## Cumulative checkpoints
 
 Review several checkpoints from one revision and selected move:

@@ -9,7 +9,16 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+### Fixed
+
+- Source audits group canonically equivalent Unicode spellings of the same declared publisher, including accented names copied from different systems.
+
 ### Added
+
+- Repository checks verify which canonical document the link checker consults and confirm unsupported versions leave valid package inputs unchanged.
+- Study checks compare independently recorded source notes and observers across restored workspaces and verify that an unsuccessful comparison prevents recovery.
+
+- [Schedule source reviews by claim](docs/local-workflow.md#schedule-the-next-source-review) with an optional end date. The source audit lists the first day each declared statement loses all citations within the chosen age limit.
 
 - [Compare personal checkpoint histories](docs/local-workflow.md#compare-two-copies-of-a-checkpoint-history) and save a compatible continuation to a new file. Divergent histories report the first differing checkpoint and fields.
 - [Issue a review dispatch](docs/dispatch-source-reviews.md) before independent checks begin. The collector verifies the original starting sheet, assignment and both return slots before combining the edits.

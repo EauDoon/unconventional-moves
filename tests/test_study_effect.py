@@ -1,6 +1,5 @@
 """Practical-change decisions through the released study entry point in fresh processes."""
 import hashlib
-import json
 import unittest
 
 try:
@@ -160,16 +159,46 @@ class EffectTests(unittest.TestCase):
         self.assertEqual(dest.read_bytes(), original)
 
     def test_same_design_but_different_historical_reference_is_rejected(self):
-        self.adjacent()
-        self.prepare(1, 2)
-        self.make()
-        self.open_next()
-        self.observe("next", "one", 1, 4)
-        changed = self.root / "transfer.json"
-        self.cli("archive", "--output", changed)
-        data = json.loads(changed.read_bytes())
-        data["state"]["rounds"]["first"]["trials"]["move-01"]["evidence"][0]["source"] = "Other fixture"
-        changed.write_text(json.dumps(data), encoding="utf-8")
-        self.db = self.root / "other.sqlite"
-        self.cli("restore", changed, "--sha256", hashlib.sha256(changed.read_bytes()).hexdigest())
-        self.assertIn("differs from baseline", self.report(ok=False))
+        self.setup_round()
+        self.allocate()
+        self.start()
+        work = self.root
+        start = work / "before-observations.json"
+        hashes = {start: self.cli("archive", "--output", start)["sha256"]}
+        histories = []
+        for name in ("morning", "afternoon"):
+            self.root = work / name
+            self.root.mkdir()
+            self.db = self.root / "study.sqlite"
+            self.cli("restore", start, "--sha256", hashes[start])
+            self.observe("first", "p1", 1, 2, source=name + " notebook")
+            for clock, value in ((2, 3), (3, 0), (4, 5), (5, 9)):
+                self.observe("first", f"p{clock}", clock, value)
+            self.review(decision="iterate")
+            self.cli("revise", "first", "next", self.save("design2.json", self.design),
+                     "--reason", "Synthetic repetition")
+            self.prepare(1, 2)
+            self.make()
+            self.open_next()
+            self.observe("next", "one", 1, 4)
+            own_report = self.report()
+            self.assertEqual(own_report["checkpoints"][0]["classification"], "meets")
+
+            transfer = self.root / "transfer.json"
+            hashes[transfer] = self.cli("archive", "--output", transfer)["sha256"]
+            self.db = self.root / "restored.sqlite"
+            self.cli("restore", transfer, "--sha256", hashes[transfer])
+            self.assertEqual(self.report(), own_report)
+            hashes.update({self.rule: self.rsha, self.schedule: self.sha, self.baseline: self.bsha,
+                           self.db: hashlib.sha256(self.db.read_bytes()).hexdigest()})
+            histories.append((self.db, self.rule, self.rsha, self.schedule, self.baseline))
+
+        morning, afternoon = histories
+        for target, other in ((morning, afternoon), (afternoon, morning)):
+            self.db = target[0]
+            _, self.rule, self.rsha, self.schedule, self.baseline = other
+            out = self.db.with_name("report.json")
+            message = self.report("--output", out, ok=False)
+            self.assertIn("differs from baseline at /rounds/first/trials/move-01/evidence/0/source", message)
+            self.assertFalse(out.exists())
+        self.assertEqual(hashes, {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in hashes})
