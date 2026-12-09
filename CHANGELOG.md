@@ -16,6 +16,7 @@ The root `VERSION` file is the single source of the package version, and
 ### Added
 
 - Repository checks verify which canonical document the link checker consults and confirm unsupported versions leave valid package inputs unchanged.
+- Study checks compare independently recorded source notes and observers across restored workspaces and verify that an unsuccessful comparison prevents recovery.
 
 - [Schedule source reviews by claim](docs/local-workflow.md#schedule-the-next-source-review) with an optional end date. The source audit lists the first day each declared statement loses all citations within the chosen age limit.
 
