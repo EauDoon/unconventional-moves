@@ -683,6 +683,30 @@ class FullWorkflowTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(ROOT / "scripts/moves.py"), *map(str, args)],
                               cwd=ROOT, capture_output=True, text=True)
 
+    def test_screen_fits_full_declared_window_to_deadline(self):
+        with tempfile.TemporaryDirectory() as td:
+            plan = bounded_example()
+            windows = [(12, 36), (24, 25), (0, 48), (24, 48), (0, 1)]
+            for move, (start, duration) in zip(plan["moves"], windows):
+                move["experiment"].update(start_within_hours=start, duration_hours=duration)
+            path = Path(td) / "plan.json"
+            path.write_text(json.dumps(plan))
+            args = ("screen", path, "--max-minutes", "2880", "--exposure", "consenting_participants")
+            original = path.read_bytes()
+            legacy = json.loads(self.run_cli(*args).stdout)
+            self.assertEqual(len(legacy["matching_move_ids"]), 5)
+            self.assertNotIn("finish_windows", legacy)
+            result = self.run_cli(*args, "--max-finish-hours", "48")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual(report["matching_move_ids"], ["move-01", "move-03", "move-05"])
+            self.assertEqual([r["hours_to_spare"] for r in report["finish_windows"]], [0, -1, 0, -24, 47])
+            self.assertEqual(report["excluded"][0]["reasons"], ["latest_finish_exceeds_ceiling"])
+            bad_output = Path(td) / "bad.json"
+            self.assertEqual(self.run_cli(*args, "--max-finish-hours", "97", "--output", bad_output).returncode, 2)
+            self.assertFalse(bad_output.exists())
+            self.assertEqual(path.read_bytes(), original)
+
     def test_handoff_rejects_supplied_null_observation_without_creating_output(self):
         with tempfile.TemporaryDirectory() as td:
             temp = Path(td)
