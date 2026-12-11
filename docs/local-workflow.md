@@ -157,6 +157,8 @@ Add `--max-start-hours 12 --max-duration-hours 24` to exclude declared start win
 
 Ceilings are checked when arguments are parsed: `--max-minutes` accepts 1 to 2880, `--max-start-hours` 0 to 48, and `--max-duration-hours` 1 to 48, written with ASCII digits. Any other value exits with code 2 before a file is read.
 
+Use `--max-finish-hours 48` when the experiment must finish within 48 hours of planning. The screen adds the latest declared start to the duration. A 24-hour start window and a 25-hour experiment miss that deadline by one hour. An exact fit passes. The finish window report shows hours to spare for each move; a negative number is the overrun. The option accepts 1 to 96 hours and can be combined with the other ceilings.
+
 ## Declared source dates
 
 Audit declared source dates against a reference date and age threshold you choose:
