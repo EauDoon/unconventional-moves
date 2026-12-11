@@ -245,20 +245,24 @@ def target_reached(experiment: dict, observed: int | float | None) -> bool | Non
 
 def evaluate_outcome(plan: dict, outcome: object, *, move_id: str | None = None) -> dict:
     move = selected_move(plan) if move_id is None else move_by_id(plan, move_id)
+    return _review_bound_outcome(outcome, move, plan_digest(plan), plan["high_stakes"])
+
+
+def _review_bound_outcome(outcome: object, move: dict, digest: str, high_stakes: bool) -> dict:
     if not isinstance(outcome, dict) or set(outcome) != OUTCOME_FIELDS:
         raise ValueError("outcome must contain exactly the documented fields")
     if outcome["contract_version"] != "unconventional-moves/outcome-v0.1":
         raise ValueError("unsupported outcome contract")
-    if outcome["plan_sha256"] != plan_digest(plan) or outcome["move_id"] != move["id"]:
+    if outcome["plan_sha256"] != digest or outcome["move_id"] != move["id"]:
         raise ValueError("outcome does not match the current plan revision and selected move; retain old records with their original plan and use observation-draft for this revision")
     experiment = move["experiment"]
     reasons = outcome_stop_reasons(experiment, outcome)
     observed = outcome["observed_value"]
     target_met = target_reached(experiment, observed)
-    return {"plan_sha256": plan_digest(plan), "move_id": move["id"], "target_met": target_met,
+    return {"plan_sha256": digest, "move_id": move["id"], "target_met": target_met,
             "measurement": measurement_context(experiment, observed),
             "decision": "stop_and_review" if reasons else "review_observation", "reasons": reasons,
-            "source_verification_required": plan["high_stakes"],
+            "source_verification_required": high_stakes,
             "limitation": "Self-reported observations do not establish causation or general effectiveness. No result authorizes continuation or expansion."}
 
 
@@ -787,10 +791,12 @@ def audit_sources(plan: dict, as_of: str, max_age_days: int, review_through: str
 def review_timeline(plan: dict, observations: object) -> dict:
     if not isinstance(observations, list) or not 1 <= len(observations) <= 100:
         raise ValueError("timeline requires 1 to 100 cumulative observations")
+    move = selected_move(plan)
+    digest = plan_digest(plan)
     checkpoints, stop_reasons = [], set()
     previous_hours, previous_minutes, first_stop = -1, -1, None
     for index, observation in enumerate(observations, 1):
-        review = evaluate_outcome(plan, observation)
+        review = _review_bound_outcome(observation, move, digest, plan["high_stakes"])
         hours, minutes = observation["elapsed_hours"], observation["active_minutes"]
         if hours <= previous_hours or minutes < previous_minutes:
             raise ValueError("timeline requires increasing elapsed hours and nondecreasing cumulative active minutes")
@@ -819,7 +825,7 @@ def review_timeline(plan: dict, observations: object) -> dict:
     first_target = attained[0] if attained else None
     lost = [row["checkpoint"] for row in measured
             if first_target is not None and row["checkpoint"] > first_target and not row["review"]["target_met"]]
-    return {"plan_sha256": plan_digest(plan), "move_id": selected_move(plan)["id"],
+    return {"plan_sha256": digest, "move_id": move["id"],
             "measurement_summary": {"measured_checkpoints": len(measured),
                 "missing_checkpoints": [row["checkpoint"] for row in checkpoints if row["review"]["target_met"] is None],
                 "first_target_checkpoint": first_target, "target_lost_checkpoints": lost,
