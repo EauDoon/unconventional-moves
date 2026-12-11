@@ -634,7 +634,8 @@ def unpack_handoff(bundle: object, output_dir: Path) -> dict:
 
 
 def screen_moves(plan: dict, max_minutes: int, exposure: str,
-                 max_start_hours: int | None = None, max_duration_hours: int | None = None) -> dict:
+                 max_start_hours: int | None = None, max_duration_hours: int | None = None,
+                 max_finish_hours: int | None = None) -> dict:
     selected_move(plan)
     if type(max_minutes) is not int or not 1 <= max_minutes <= 2880:
         raise ValueError("maximum active minutes must be an integer from 1 to 2880")
@@ -644,6 +645,9 @@ def screen_moves(plan: dict, max_minutes: int, exposure: str,
         if value is not None and (type(value) is not int or not minimum <= value <= 48):
             raise ValueError("start and duration ceilings must be integer hours within the supported 48-hour bounds")
     fits, excluded = [], []
+    if max_finish_hours is not None and (type(max_finish_hours) is not int or not 1 <= max_finish_hours <= 96):
+        raise ValueError("finish ceiling must be an integer from 1 to 96 hours")
+    finish_windows = []
     for move in plan["moves"]:
         experiment, reasons = move["experiment"], []
         if experiment["max_minutes"] > max_minutes:
@@ -654,11 +658,18 @@ def screen_moves(plan: dict, max_minutes: int, exposure: str,
             reasons.append("start_window_exceeds_ceiling")
         if max_duration_hours is not None and experiment["duration_hours"] > max_duration_hours:
             reasons.append("duration_exceeds_ceiling")
+        if max_finish_hours is not None:
+            finish = experiment["start_within_hours"] + experiment["duration_hours"]
+            finish_windows.append({"move_id": move["id"], "latest_finish_hours": finish,
+                                   "hours_to_spare": max_finish_hours - finish})
+            if finish > max_finish_hours:
+                reasons.append("latest_finish_exceeds_ceiling")
         if reasons:
             excluded.append({"move_id": move["id"], "reasons": reasons})
         else:
             fits.append(move["id"])
     return {"plan_sha256": plan_digest(plan), "max_minutes": max_minutes, "exposure_ceiling": exposure,
+            **({"max_finish_hours": max_finish_hours, "finish_windows": finish_windows} if max_finish_hours is not None else {}),
             "max_start_hours": max_start_hours, "max_duration_hours": max_duration_hours,
             "matching_move_ids": fits, "excluded": excluded, "selected_move_id": plan["selected_move_id"],
             "selected_within_constraints": plan["selected_move_id"] in fits,
@@ -1187,6 +1198,8 @@ def main(argv: list[str] | None = None) -> int:
     screen.add_argument("--exposure", choices=["self_only", "consenting_participants"], required=True)
     screen.add_argument("--max-start-hours", type=bounded_int(0, 48))
     screen.add_argument("--max-duration-hours", type=bounded_int(1, 48))
+    screen.add_argument("--max-finish-hours", type=bounded_int(1, 96),
+                        help="require the latest declared start plus duration to fit within this many hours from now")
     screen.add_argument("--output", type=Path)
     handoff = commands.add_parser("handoff", help="Bundle the plan and derived review for offline handoff")
     handoff.add_argument("plan", type=Path)
@@ -1309,7 +1322,7 @@ def main(argv: list[str] | None = None) -> int:
             emit(json.dumps(result, indent=2) + "\n", None)
         elif args.command == "screen":
             result = screen_moves(plan_input(args.plan), args.max_minutes, args.exposure,
-                                  args.max_start_hours, args.max_duration_hours)
+                                  args.max_start_hours, args.max_duration_hours, args.max_finish_hours)
             emit(json.dumps(result, indent=2) + "\n", args.output)
         elif args.command == "sources":
             result = audit_sources(plan_input(args.plan), args.as_of, args.max_age_days, args.review_through)
