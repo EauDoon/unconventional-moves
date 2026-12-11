@@ -159,6 +159,8 @@ Ceilings are checked when arguments are parsed: `--max-minutes` accepts 1 to 288
 
 Use `--max-finish-hours 48` when the experiment must finish within 48 hours of planning. The screen adds the latest declared start to the duration. A 24-hour start window and a 25-hour experiment miss that deadline by one hour. An exact fit passes. The finish window report shows hours to spare for each move; a negative number is the overrun. The option accepts 1 to 96 hours and can be combined with the other ceilings.
 
+For each move, `latest_start_to_fit_hours` gives the last start inside its declared window that would meet the finish deadline. At a 24-hour deadline, a 14-hour experiment with a 12-hour start window needs to start by hour 10 (`earlier_start_needed`). A 26-hour experiment has no possible start inside the deadline (`duration_exceeds_deadline`, with a null start). Both miss the conservative screen. A move whose full window fits reports `fits`. These calculations apply to the finish deadline alone. Other filters still apply, and the screen leaves the plan and selection intact.
+
 ## Declared source dates
 
 Audit declared source dates against a reference date and age threshold you choose:
