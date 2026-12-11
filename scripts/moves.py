@@ -659,11 +659,17 @@ def screen_moves(plan: dict, max_minutes: int, exposure: str,
         if max_duration_hours is not None and experiment["duration_hours"] > max_duration_hours:
             reasons.append("duration_exceeds_ceiling")
         if max_finish_hours is not None:
-            finish = experiment["start_within_hours"] + experiment["duration_hours"]
-            finish_windows.append({"move_id": move["id"], "latest_finish_hours": finish,
-                                   "hours_to_spare": max_finish_hours - finish})
+            duration = experiment["duration_hours"]
+            latest_start = experiment["start_within_hours"]
+            finish = latest_start + duration
+            latest_start_to_fit = min(latest_start, max_finish_hours - duration)
+            finish_status = "fits"
             if finish > max_finish_hours:
                 reasons.append("latest_finish_exceeds_ceiling")
+                finish_status = "earlier_start_needed" if latest_start_to_fit >= 0 else "duration_exceeds_deadline"
+            finish_windows.append({"move_id": move["id"], "latest_finish_hours": finish,
+                                   "hours_to_spare": max_finish_hours - finish, "finish_status": finish_status,
+                                   "latest_start_to_fit_hours": latest_start_to_fit if latest_start_to_fit >= 0 else None})
         if reasons:
             excluded.append({"move_id": move["id"], "reasons": reasons})
         else:

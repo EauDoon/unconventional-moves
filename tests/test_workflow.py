@@ -683,6 +683,28 @@ class FullWorkflowTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(ROOT / "scripts/moves.py"), *map(str, args)],
                               cwd=ROOT, capture_output=True, text=True)
 
+    def test_screen_distinguishes_earlier_starts_from_duration_overruns(self):
+        plan = bounded_example()
+        windows = [(12, 14), (0, 26), (12, 12), (12, 24), (0, 1)]
+        for move, (start, duration) in zip(plan["moves"], windows):
+            move["experiment"].update(start_within_hours=start, duration_hours=duration)
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "plan.json"
+            path.write_text(json.dumps(plan))
+            original = path.read_bytes()
+            result = self.run_cli("screen", path, "--max-minutes", "2880", "--exposure",
+                                  "consenting_participants", "--max-finish-hours", "24")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual(report["matching_move_ids"], ["move-03", "move-05"])
+            self.assertEqual([row["hours_to_spare"] for row in report["finish_windows"]], [-2, -2, 0, -12, 23])
+            self.assertEqual([(row["finish_status"], row["latest_start_to_fit_hours"])
+                              for row in report["finish_windows"]], [
+                ("earlier_start_needed", 10), ("duration_exceeds_deadline", None),
+                ("fits", 12), ("earlier_start_needed", 0), ("fits", 0),
+            ])
+            self.assertEqual(path.read_bytes(), original)
+
     def test_screen_fits_full_declared_window_to_deadline(self):
         with tempfile.TemporaryDirectory() as td:
             plan = bounded_example()

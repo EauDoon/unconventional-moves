@@ -15,7 +15,7 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
-- Screen candidate experiments against a finish deadline, with the latest finish and hours of slack for each move.
+- Screen candidate experiments against a finish deadline, with the latest finish and hours of slack for each move. The report identifies the latest start that could fit and flags experiments whose duration alone exceeds the deadline.
 
 - Repository checks verify which canonical document the link checker consults and confirm unsupported versions leave valid package inputs unchanged.
 - Study checks compare independently recorded source notes and observers across restored workspaces and verify that an unsuccessful comparison prevents recovery.
