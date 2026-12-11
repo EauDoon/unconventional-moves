@@ -35,6 +35,17 @@ class HandoffRestoreTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(ROOT / 'scripts/moves.py'), *map(str, args)],
                               capture_output=True, text=True)
 
+    def test_long_timeline_computes_one_plan_digest_and_checks_every_observation(self):
+        history = [{**self.history[1], 'elapsed_hours': hour} for hour in range(1, 101)]
+        with patch.object(moves, 'plan_digest', wraps=moves.plan_digest) as digest:
+            timeline = moves.review_timeline(self.plan, history)
+        digest.assert_called_once_with(self.plan)
+        self.assertEqual(len(timeline['checkpoints']), len(history))
+        other_plan = {**self.plan, 'goal': 'Synthetic revised goal'}
+        history[-1]['plan_sha256'] = moves.plan_digest(other_plan)
+        with self.assertRaisesRegex(ValueError, 'does not match the current plan revision'):
+            moves.review_timeline(self.plan, history)
+
     def test_restore_preserves_exact_plan_all_records_and_cumulative_stop(self):
         # Numeric spelling and authored strings must survive parsed-JSON bindings.
         self.plan['moves'][0]['experiment']['baseline'] = -0.0
