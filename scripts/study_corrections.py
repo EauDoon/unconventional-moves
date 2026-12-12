@@ -185,8 +185,8 @@ def adjudicate(state, rnd, trial, args):
                       "adjudicate the ancestor round first")
         plan = state["plans"][rnd["plan_sha256"]]
         experiment = moves.move_by_id(plan, args.move)["experiment"]
-        study.check_advance_intervals(trial)
         entries = effective_evidence(trial)
+        study.require_feasible_interval(study.first_interval_conflict(entries))
         check_advance(trial, experiment, rnd["design"]["min_measurements"],
                       sum(e["observed_value"] is not None for e in entries), entries[-1]["observed_value"])
     record = {**fields, "amendment_count": count, "affected_descendants": descendants(state, args.round)}

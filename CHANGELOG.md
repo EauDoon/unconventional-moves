@@ -21,6 +21,7 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Study comparisons and dossiers identify the first checkpoint pair that prevents advancement on timing grounds. A refused advance reports the same pair and both minute counts.
 - Screen candidate experiments against a finish deadline, with the latest finish and hours of slack for each move. The report identifies the latest start that could fit and flags experiments whose duration alone exceeds the deadline.
 
 - Repository checks verify which canonical document the link checker consults and confirm unsupported versions leave valid package inputs unchanged.
