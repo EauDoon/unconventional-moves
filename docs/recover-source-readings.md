@@ -6,6 +6,12 @@ checkpoint whose measurement is null. Other hours have no checkpoint or
 several competing readings. The latter remain unknown in the original rule,
 but retrieving a value for a single card cannot resolve them.
 
+The local reviewer receipt includes `first_interval_conflicts` for the
+reference and followup trials. Each entry is null or identifies the first
+pair of cards whose active minutes exceed the elapsed time. Recovering a
+measurement can meet the threshold while that timing conflict still blocks
+advancement. These details stay out of the reader's request packet.
+
 ## Replay a source return
 
 Complete the [practical-effect example](practical-effect.md) first. Its
