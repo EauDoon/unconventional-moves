@@ -36,6 +36,7 @@ class ArchiveTests(unittest.TestCase):
         path, receipt = self.archived()
         self.db = self.root / "boundary.sqlite"
         self.cli("restore", path, "--sha256", receipt["sha256"])
+        self.assertIsNone(self.cli("compare", "first")["trials"][0]["first_interval_conflict"])
         self.review()
 
         # Earlier study versions accepted seven added minutes in six elapsed minutes.
@@ -47,7 +48,13 @@ class ArchiveTests(unittest.TestCase):
         self.cli("restore", older, "--sha256", hashlib.sha256(older.read_bytes()).hexdigest())
         self.checkpoint(id="C", elapsed_hours=0.5, active_minutes=9, observed_value=2)
         before = self.cli("dossier")
-        self.assertIn("elapsed interval", self.review(ok=False))
+        row = self.cli("compare", "first")["trials"][0]
+        self.assertTrue(row["target_met"])
+        conflict = {"from_id": "A", "to_id": "B", "active_minutes": "7", "elapsed_minutes": "6"}
+        self.assertEqual(row["first_interval_conflict"], conflict)
+        self.assertEqual(before["comparisons"]["first"]["trials"][0], row)
+        detail = "elapsed interval from A to B (7 active minutes in 6 elapsed minutes)"
+        self.assertIn(detail, self.review(ok=False))
         self.assertEqual(self.cli("dossier"), before)
         self.review(decision="iterate")
         self.cli("correct", "first", "move-01", "C", "--expected-value", "2", "--value", "3",
@@ -55,7 +62,8 @@ class ArchiveTests(unittest.TestCase):
         args = ["--through", "1", "--by", "reader", "--reason", "Review", "--reference", "card"]
         corrected = self.cli("dossier")
         error = self.cli("adjudicate", "first", "move-01", "advance", *args, ok=False)
-        self.assertIn("elapsed interval", error)
+        self.assertEqual(corrected["comparisons"]["first"]["trials"][0]["first_interval_conflict"], conflict)
+        self.assertIn(detail, error)
         self.assertEqual(self.cli("dossier"), corrected)
         self.cli("adjudicate", "first", "move-01", "retire", *args)
 
