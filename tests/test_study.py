@@ -121,6 +121,22 @@ class StudyTests(unittest.TestCase):
         self.checkpoint(id="bad-time", elapsed_hours=0, active_minutes=0, ok=False)
         self.review(ok=False)
 
+    def test_active_minutes_fit_each_elapsed_interval_before_advancement(self):
+        self.setup_round(min_measurements=2)
+        self.allocate()
+        self.start()
+        self.checkpoint(id="one", elapsed_hours=0.2, active_minutes=2, observed_value=0)
+        before = self.cli("dossier")
+        for hours, minutes in [(0.2, 3), (0.3, 9), (0.3, 8.000000000000002)]:
+            error = self.checkpoint(id="two", elapsed_hours=hours, active_minutes=minutes, ok=False)
+            self.assertIn("elapsed interval", error)
+            self.assertEqual(self.cli("dossier"), before)
+        self.review(ok=False)
+        at_limit = self.checkpoint(id="two", elapsed_hours=0.3, active_minutes=8)
+        self.assertEqual(self.checkpoint(id="two", elapsed_hours=0.3, active_minutes=8), at_limit)
+        self.checkpoint(id="tie", elapsed_hours=0.3, active_minutes=8)
+        self.review()
+
     def test_overspend_is_preserved_and_requires_rollback_before_review_or_reallocation(self):
         self.setup_round(max_minutes=20)
         self.allocate()

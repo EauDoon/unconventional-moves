@@ -11,6 +11,7 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Fixed
 
+- Study observations reject increases in active minutes that exceed the interval since the last reading. Existing archives still restore and identical retries leave the study unchanged.
 - History reconciliation shows cumulative decisions and stop reasons on both sides, including stops recorded after the first.
 - History reconciliation now names the unreadable or incomplete input and locates JSON syntax errors by line and column.
 - Timeline validation errors identify the failing checkpoint. History comparisons also identify which input to inspect.
