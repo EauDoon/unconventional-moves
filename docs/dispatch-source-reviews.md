@@ -85,6 +85,23 @@ Pass the completed `--choices` and `--choices-sha256` to the same collection.
 With unresolved choices, asking for `--joined-sheet` exits unsuccessfully
 and leaves the destination unused.
 
+### Recover a lost return template
+
+If you lose `issued.json` but retain the dispatch, the starting sheet and
+their independently recorded digests, recreate the receipt with the same
+study inputs. Use the original values of `D` and `B` from the issuance step.
+
+```sh
+source_review source-review-templates --dispatch dispatch.json --dispatch-sha256 "$D" --base-sheet priced-checks.json --base-sha256 "$B" > recovered.json
+```
+
+The receipt contains both blank templates with the original reviewer names
+and dispatch ID. Keep any completed return and use the recovered template
+only for the missing slot. This command cannot recover edits. Issuing a
+new dispatch would require new returns from both readers.
+
+### Replay a collection
+
 To replay after restoring the study, retain the original dispatch and its
 independently kept digest, the starting sheet, both returns and digests,
 any choices, and the same rule, schedule and map. A newly issued assignment

@@ -162,6 +162,9 @@ def run(state, revision, args):
         base, digest = read_sheet(args.base_sheet, args.base_sha256, binding, names)
         if args.operation == "source-review-dispatch":
             return study_review_dispatch.issue(args, binding, digest)
+        if args.operation == "source-review-templates":
+            document, dispatch_sha = study_review_dispatch.read_dispatch(args, binding, digest)
+            return study_review_dispatch.template_receipt(document, dispatch_sha)
         receipt = study_review_dispatch.collect(args, binding, base, digest, entries_for)
         return {**receipt, "first_interval_conflicts": timing}
     if args.operation == "source-review-join":
