@@ -5,6 +5,11 @@ digest of their common starting sheet. Each return records only the fields
 its reviewer changed. The collector rebuilds each review against the pinned
 base and carries completed checks into a normal v1 review sheet.
 
+Choose distinct labels for the two slots. Typing José with a separate
+accent mark still counts as José. If two people share a name, include a
+team or an initial. Templates retain the exact spelling you supplied.
+Existing dispatches can still be collected.
+
 In the collection preview and final receipt, check `first_interval_conflicts`
 for each trial. A timing conflict can still prevent advancement after the
 reviewers agree. The dispatch, return templates and joined sheet omit
