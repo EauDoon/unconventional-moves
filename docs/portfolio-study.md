@@ -67,6 +67,12 @@ a correction, checks every interval in the trial. If a historical interval
 contains more active time than elapsed time, use `iterate` or `retire`.
 Existing decisions and the original evidence remain readable.
 
+A trial can meet its target and still have a timing conflict. In `compare`
+and the dossier, `first_interval_conflict` names the first pair of checkpoints
+(`from_id` and `to_id`) where the additional active minutes exceed the time
+between them. Both `active_minutes` and `elapsed_minutes` are exact decimal
+strings for that interval. A null value means no such conflict was found.
+
 An `observed_value` of zero is measured. Use null for a missing measurement.
 The latest checkpoint governs the decision, including when it reports a
 missing value. A repeated observation ID with changed content fails. Each
