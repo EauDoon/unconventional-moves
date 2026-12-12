@@ -79,6 +79,25 @@ class ReconcileHistoryTests(unittest.TestCase):
                 self.assertEqual(json.loads(self.left.read_bytes()), self.history)
                 self.assertEqual(json.loads(self.right.read_bytes()), alternative)
 
+    def test_locates_invalid_checkpoint_without_saving_either_history(self):
+        for index, change, message in ((1, {"notes": " "}, "outcome notes"),
+                                       (0, {"move_id": "move-02"}, "current plan revision"),
+                                       (1, {"elapsed_hours": 0.2}, "increasing elapsed"),
+                                       (1, {"active_minutes": 13}, "elapsed interval")):
+            broken = copy.deepcopy(self.history)
+            broken[index].update(change)
+            for side, left, right in (("left", broken, self.history), ("right", self.history, broken)):
+                with self.subTest(side=side, change=change):
+                    result = self.compare(left, right, "--save-history", self.saved)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f"{side} history", result.stderr)
+                    self.assertIn(f"checkpoint {index + 1}", result.stderr)
+                    self.assertIn(message, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertFalse(self.saved.exists())
+                    self.assertEqual(self.left.read_bytes(), json.dumps(left, indent=2).replace("\n", "\r\n").encode())
+                    self.assertEqual(self.right.read_bytes(), json.dumps(right, sort_keys=True).encode())
+
     def test_invalid_or_unbound_history_and_existing_output_are_refused(self):
         earlier_difference = {**self.history[0], "notes": "Another synthetic note."}
         for invalid in ([earlier_difference, {**self.history[1], "plan_sha256": "b" * 64}],
