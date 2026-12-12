@@ -93,6 +93,7 @@ class DispatchTests(unittest.TestCase):
         self.change("right", "B", "unavailable", "Synthetic hold")
         preview = self.collect()
         self.assertEqual(preview["status"], "conflicts")
+        self.assertEqual(preview["first_interval_conflicts"], {"reference": None, "followup": None})
         out = self.case.root / "result.json"
         self.collect("--joined-sheet", out, ok=False)
         self.assertFalse(out.exists())

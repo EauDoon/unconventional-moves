@@ -156,17 +156,21 @@ def run(state, revision, args):
         moves.emit(raw, args.destination)
         return {"revision": revision, "sha256": hashlib.sha256(raw.encode("ascii")).hexdigest(),
                 "groups_sha256": map_hash, "group_count": len(names)}
+    # Timing belongs on coordinator reports, outside the sheet and proposal bindings.
+    timing = study_effect.first_interval_conflicts(report)
     if args.operation in study_review_dispatch.COMMANDS:
         base, digest = read_sheet(args.base_sheet, args.base_sha256, binding, names)
         if args.operation == "source-review-dispatch":
             return study_review_dispatch.issue(args, binding, digest)
-        return study_review_dispatch.collect(args, binding, base, digest, entries_for)
+        receipt = study_review_dispatch.collect(args, binding, base, digest, entries_for)
+        return {**receipt, "first_interval_conflicts": timing}
     if args.operation == "source-review-join":
         sheets, digests = {}, {}
         for side in study_review_join.SIDES:
             sheets[side], digests[side] = read_sheet(getattr(args, side + "_sheet"), getattr(args, side + "_sha256"),
                                                     binding, names)
-        return study_review_join.join(args, binding, sheets, digests)
+        receipt = study_review_join.join(args, binding, sheets, digests)
+        return {**receipt, "first_interval_conflicts": timing}
     ledger, sheet_hash = read_sheet(args.sheet, args.sheet_sha256, binding, names)
     limit = study.integer(args.max_nodes, "search node limit", 0, 100000)
     if args.budget is not None:
@@ -177,7 +181,7 @@ def run(state, revision, args):
     for source, group in sorted(groups.items()):
         labels.setdefault(group, []).append(source)
     return {**binding, "format": REPORT, "sheet_sha256": sheet_hash, **result,
-            "first_interval_conflicts": study_effect.first_interval_conflicts(report),
+            "first_interval_conflicts": timing,
             "worklist": [{**ledger[g], "sources": labels[g]} for g in result["review_groups"]],
             "checked_references": {g: ledger[g]["reference"] for g in result["checked_groups"]},
             "scope": "Costs are additional reviewer-declared effort units. Only groups marked checked count toward "

@@ -6,6 +6,11 @@ copy on its own can leave the effect decision unresolved. Use
 one sheet accepted by `source-review-plan`. The study stays at its original
 revision throughout.
 
+Inspect `first_interval_conflicts` before resolving competing claims. The
+preview and joined receipt show the first interval in each trial where
+active minutes exceed elapsed minutes, or `null` if none was found.
+Selecting a source claim leaves the recorded timing unchanged.
+
 Retain the exact starting sheet before sending copies to the reviewers.
 Record its digest and each returned file's digest. The command checks all
 three against the current study, rule and source map. Older v1 sheets have
