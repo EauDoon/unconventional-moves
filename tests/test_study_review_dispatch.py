@@ -153,6 +153,30 @@ class DispatchTests(unittest.TestCase):
             raw["dispatch_sha256"] = receipt["dispatch_sha256"]
         self.assertIn("different sheet join", self.collect(*opts, packet=other, ok=False))
 
+    def test_collection_locates_the_return_and_edit_to_correct(self):
+        self.change("left", "B", "checked", "Synthetic B")
+        self.change("right", "C", "checked", "Synthetic C")
+        self.change("right", "D", "checked", "")
+        out = self.case.root / "corrected.json"
+        right = self.drafts["right"]
+        edit = right["edits"][1]
+        for mistake, reason in (({}, "review reference"), ({"group": "C"}, "distinct group"),
+                                ({"before": None}, "before-value"),
+                                ({"field": "effort", "before": 1, "after": 0}, "additional review effort")):
+            right["edits"][1] = {**edit, **mistake}
+            error = self.collect("--joined-sheet", out, ok=False)
+            self.assertIn("right return, edit 2", error)
+            self.assertIn(reason, error)
+            self.assertFalse(out.exists())
+        right["edits"][1] = edit
+        edit["after"]["reference"] = "Synthetic D"
+        self.drafts["left"]["slot"] = "right"
+        self.assertIn("left return", self.collect("--joined-sheet", out, ok=False))
+        self.assertFalse(out.exists())
+        self.drafts["left"]["slot"] = "left"
+        self.assertEqual(self.collect("--joined-sheet", out)["joined_sha256"], sha(out))
+        self.assertEqual(self.db_sha, sha(self.case.db))
+
     def test_wrong_expected_values_and_malformed_delta_are_refused(self):
         out = self.case.root / "unused.json"
         edit = {"group": "C", "field": "effort", "before": 1, "after": 7}

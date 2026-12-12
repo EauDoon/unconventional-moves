@@ -51,33 +51,41 @@ def template_receipt(document, digest):
             "return_templates": templates}
 
 
-def returned_entries(document, dispatch_sha, slot, reviewer, base, binding, validate):
+def apply_edit(edit, base, entries, seen):
+    study.fields(edit, "group field before after", "source review edit")
+    group = study.label(edit["group"], "group")
+    field = study.label(edit["field"], "field")
+    study.require(group in base and field in ("effort", "review") and (group, field) not in seen,
+                  "each edit must name a distinct group and field from the starting sheet")
+    seen.add((group, field))
+    row = base[group]
+    before = row["effort"] if field == "effort" else {"status": row["status"], "reference": row["reference"]}
+    study.require(moves.canonical_json(before) == moves.canonical_json(edit["before"]),
+                  "expected before-value differs from the starting sheet")
+    after = edit["after"]
+    if field == "effort":
+        entries[group]["effort"] = after
+    else:
+        study.fields(after, "status reference", "returned review claim")
+        entries[group].update(after)
+    return entries[group]
+
+
+def returned_entries(document, dispatch_sha, slot, reviewer, base, validate_values):
     study.fields(document, "format dispatch_sha256 slot reviewer edits", "source review return")
     study.require(document["format"] == RETURN and document["dispatch_sha256"] == dispatch_sha,
-                  "return refers to another dispatch or format")
-    study.require(document["slot"] == slot and document["reviewer"] == reviewer, "return belongs to another slot")
+                  "another dispatch or format")
+    study.require(document["slot"] == slot and document["reviewer"] == reviewer, "assigned to another slot")
     edits = document["edits"]
     study.require(isinstance(edits, list) and len(edits) <= 2 * len(base), "invalid source review edit list")
     entries = {name: dict(row) for name, row in base.items()}
     seen = set()
-    for edit in edits:
-        study.fields(edit, "group field before after", "source review edit")
-        group = study.label(edit["group"], "group")
-        field = study.label(edit["field"], "field")
-        study.require(group in base and field in ("effort", "review") and (group, field) not in seen,
-                      "each edit must name a distinct group and field from the starting sheet")
-        seen.add((group, field))
-        row = base[group]
-        before = row["effort"] if field == "effort" else {"status": row["status"], "reference": row["reference"]}
-        study.require(moves.canonical_json(before) == moves.canonical_json(edit["before"]),
-                      "expected before-value differs from the starting sheet")
-        after = edit["after"]
-        if field == "effort":
-            entries[group]["effort"] = after
-        else:
-            study.fields(after, "status reference", "returned review claim")
-            entries[group].update(after)
-    return validate({**binding, "entries": list(entries.values())}, binding, set(base))
+    for number, edit in enumerate(edits, start=1):
+        try:
+            validate_values(apply_edit(edit, base, entries, seen))
+        except ValueError as exc:
+            raise ValueError(f"edit {number}: {exc}") from exc
+    return list(entries.values())
 
 
 def read_dispatch(args, binding, base_sha):
@@ -94,14 +102,18 @@ def read_dispatch(args, binding, base_sha):
     return document, digest
 
 
-def collect(args, binding, base, base_sha, validate):
+def collect(args, binding, base, base_sha, validate, validate_values):
     document, digest = read_dispatch(args, binding, base_sha)
     reviewers = document["reviewers"]
     sheets, inputs = {"base": base}, {"base": base_sha}
     for slot in SLOTS:
         raw, inputs[slot] = study_checkpoints.read_receipted_json(getattr(args, slot + "_return"),
             getattr(args, slot + "_sha256"), slot + " source review return", max_bytes=2 * study.MAX_STATE)
-        sheets[slot] = returned_entries(raw, digest, slot, reviewers[slot], base, binding, validate)
+        try:
+            entries = returned_entries(raw, digest, slot, reviewers[slot], base, validate_values)
+            sheets[slot] = validate({**binding, "entries": entries}, binding, set(base))
+        except ValueError as exc:
+            raise ValueError(f"{slot} return, {exc}") from exc
     custody = {"dispatch_sha256": digest, "dispatch_id": document["dispatch_id"], "reviewers": reviewers}
     return study_review_join.join(args, binding, sheets, inputs, report_format=COLLECTION, custody=custody)
 
