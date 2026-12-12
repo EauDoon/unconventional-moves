@@ -11,6 +11,7 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Fixed
 
+- Timeline validation errors identify the failing checkpoint. History comparisons also identify which input to inspect.
 - Reviewing a timeline computes the plan digest once per history. Restoring a long handoff still checks each checkpoint against its recorded plan and move.
 - Source audits group canonically equivalent Unicode spellings of the same declared publisher, including accented names copied from different systems.
 
