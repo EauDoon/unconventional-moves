@@ -58,6 +58,54 @@ class ReturnAuditTests(unittest.TestCase):
         self.assertEqual(p.returncode, 0 if ok else 1, (p.stdout, p.stderr))
         return json.loads(output.read_bytes() if output else p.stdout)
 
+    def test_restored_interval_conflict_stays_with_reviewer_through_return(self):
+        self.setup_round()
+        self.allocate()
+        self.start()
+        self.observe("first", "ref", 1, 2)
+        self.review(decision="iterate")
+        self.cli("revise", "first", "next", self.save("next.json", self.design), "--reason", "Repeat")
+        self.prepare(1)
+        self.make(required=1)
+        self.open_next()
+        self.observe("next", "A", 0.2, 0, active_minutes=2)
+        self.observe("next", "B", 0.3, 2, active_minutes=8)
+        self.observe("next", "C", 1, None, active_minutes=9)
+        self.packet = self.root / "control.json"
+        control, normal = self.queue()
+
+        # Older archives allowed seven active minutes in a six-minute interval.
+        self.before = self.root / "prior.json"
+        self.cli("archive", "--output", self.before)
+        legacy = json.loads(self.before.read_bytes())
+        legacy["state"]["rounds"]["next"]["trials"]["move-01"]["evidence"][1]["active_minutes"] = 9
+        self.before = self.save("legacy.json", legacy)
+        self.db = self.root / "restored.sqlite"
+        self.prior = {"sha256": sha(self.before)}
+        self.cli("restore", self.before, "--sha256", self.prior["sha256"])
+        self.packet = self.root / "cards.json"
+        receipt, packet = self.queue()
+        self.assertEqual(packet["requests"], normal["requests"])
+        self.assertEqual(receipt["paths"], control["paths"])
+        self.assertEqual(set(packet), {"format", "revision", "state_sha256", "rule_sha256", "requests"})
+
+        returned = self.cli(*self.return_args([self.cell("next", "C", 4)]))
+        self.returns = self.root / "returns.json"
+        self.packet_receipt = self.save("import.json", returned)
+        self.rh = sha(self.packet_receipt)
+        audit = self.audit()
+        self.assertEqual(audit["before"]["status"], "unresolved")
+        self.assertEqual(audit["at_import"]["status"], "threshold_met")
+        self.assertEqual(control["first_interval_conflicts"], {"reference": None, "followup": None})
+        conflicts = {"reference": None, "followup": {"from_id": "A", "to_id": "B",
+                                                     "active_minutes": "7", "elapsed_minutes": "6"}}
+        self.assertEqual(receipt["first_interval_conflicts"], conflicts)
+        self.assertEqual(set(returned), {"revision", "applied", "packet_sha256", "returns_sha256"})
+        for stage in ("before", "at_import", "current"):
+            self.assertEqual(audit[stage]["first_interval_conflicts"], conflicts)
+        self.assertIn("from A to B", self.cli("review", "next", "move-01", "advance",
+                                             "--by", "Reviewer", "--reason", "Repeat", ok=False))
+
     def test_three_cell_batch_exact_later_and_restore(self):
         self.prepare_return()
         before_hashes = {p: sha(p) for p in (self.returns, self.packet_receipt, self.packet, self.rule,
