@@ -94,6 +94,38 @@ class ReviewJoinTests(unittest.TestCase):
             edited.write(b" ")
         self.assertIn("different sheet join", self.join(*args, ok=False))
 
+    def test_partial_choices_resume_after_restore_without_writing_a_sheet(self):
+        self.side("left", {"A": {"effort": 6}, "D": {"effort": 7}})
+        self.side("right", {"A": {"effort": 8}, "D": {"effort": 9}})
+        template = self.join()["choices_template"]
+        draft = copy.deepcopy(template)
+        draft["choices"][0].update(select="right", reason="Synthetic estimate")
+        path = self.case.save("draft.json", draft)
+        args = ["--choices", path, "--choices-sha256", planner.fixture.sha(path)]
+        out = self.case.root / "joined.json"
+        preview = self.join(*args)
+        self.assertEqual(preview["status"], "conflicts")
+        self.assertIsNone(preview["joined_sha256"])
+        self.assertEqual(preview["choices_template"], draft)
+        self.assertEqual(preview["choices_sha256"], planner.fixture.sha(path))
+        self.assertEqual([row["selected"] for row in preview["changes"]], ["right", None])
+        self.join(*args, "--joined-sheet", out, ok=False)
+        self.assertFalse(out.exists())
+        archive = self.case.root / "archive.json"
+        pin = self.case.cli("archive", "--output", archive)["sha256"]
+        self.case.db = self.case.root / "relocated.sqlite"
+        self.case.cli("restore", archive, "--sha256", pin)
+        resumed = self.join(*args)
+        self.assertEqual(resumed, preview)
+        choices = resumed["choices_template"]
+        choices["choices"][1].update(select="base", reason="Keep original estimate")
+        complete = self.case.save("complete.json", choices)
+        receipt = self.join("--choices", complete, "--choices-sha256", planner.fixture.sha(complete),
+                            "--joined-sheet", out)
+        self.assertEqual(receipt["joined_sha256"], planner.fixture.sha(out))
+        self.assertEqual(receipt["changes"][0]["reason"], "Synthetic estimate")
+        self.assertEqual(receipt["choices_template"], template)
+
     def test_cost_conflict_wrong_scope_bad_receipts_missing_or_duplicate_choices(self):
         self.side("left", {"A": {"effort": 6}, "D": {"effort": 7}})
         self.side("right", {"A": {"effort": 8}, "D": {"effort": 9}})

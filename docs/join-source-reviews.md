@@ -122,6 +122,20 @@ field. The output records all three values and the selected side. With
 print the comparison and leave the requested path unused. Previewing
 without that option prints the comparison on standard output.
 
+### Resume a partial review
+
+For either `source-review-join` or `source-review-collect`, keep every
+conflicting row in `choices_template`. Fill `select` and `reason` together
+for each decision. Leave both values `null` for a pending decision. Save
+the template and preview it using `--choices` and `--choices-sha256`.
+
+While any choice is pending, the preview keeps completed decisions and
+reasons in `choices_template`. It reports `conflicts` and a null
+`joined_sha256`. Save that template to resume, update the digest after
+each edit, and request `--joined-sheet` once every choice is complete.
+The completed receipt records the decisions in `changes` and returns a
+fresh blank template.
+
 Keep the three original sheets, choices if used, join receipt, resulting
 sheet, rule inputs and corresponding study archive. The proposal binds the
 ordered input digests and study context. Reformatting or exchanging the
