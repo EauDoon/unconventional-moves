@@ -134,6 +134,12 @@ For example, `review choice 2 duplicates review choice 1` means the
 second entry repeats the first group and field. Check it against the
 template, correct the entry, then recompute the file digest.
 
+If a choice is missing, the message gives the number missing and the
+first missing position in the original template, counting from 1. Preview
+the same inputs without `--choices` or `--choices-sha256` to get that
+template. Copy the indicated entry into your draft, keep completed rows,
+and update the digest before resuming.
+
 While any choice is pending, the preview keeps completed decisions and
 reasons in `choices_template`. It reports `conflicts` and a null
 `joined_sha256`. Save that template to resume, update the digest after

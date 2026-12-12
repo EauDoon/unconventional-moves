@@ -170,6 +170,9 @@ class DispatchTests(unittest.TestCase):
         blank, filled = draft["choices"]
         for rows, issue in (
             ([blank, blank], "review choice 2 duplicates review choice 1"),
+            ([blank, filled, blank], "review choice 3 duplicates review choice 1"),
+            ([filled], "template position 1 (review)"),
+            ([], "2 missing"),
             ([blank, {**filled, "group": "other"}], "review choice 2 does not match a conflict"),
             ([{**blank, "select": "left"}, filled], "review choice 1 requires select and reason"),
             ([{**blank, "reason": "No choice"}, filled], "review choice 1 requires select and reason"),
