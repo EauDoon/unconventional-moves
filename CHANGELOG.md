@@ -11,6 +11,7 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Fixed
 
+- History reconciliation shows cumulative decisions and stop reasons on both sides, including stops recorded after the first.
 - History reconciliation now names the unreadable or incomplete input and locates JSON syntax errors by line and column.
 - Timeline validation errors identify the failing checkpoint. History comparisons also identify which input to inspect.
 - Reviewing a timeline computes the plan digest once per history. Restoring a long handoff still checks each checkpoint against its recorded plan and move.
