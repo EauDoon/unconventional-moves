@@ -11,6 +11,7 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Fixed
 
+- Source stress and review plans show each trial's first timing conflict even when checked sources already support the result.
 - Source request receipts and return audits show the first conflicting time interval in each trial, including when a recovered measurement meets the threshold.
 
 - New advance decisions check the entire trial for impossible time intervals, including after a restore or a measurement correction. Existing reviews remain readable.

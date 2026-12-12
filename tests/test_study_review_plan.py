@@ -107,6 +107,7 @@ class ReviewPlannerTests(unittest.TestCase):
         r = self.recommendation("--budget", 0)
         self.assertEqual((r["status"], r["review_groups"], r["cost"]["upper"]), ("supported_now", [], 0))
         self.assertEqual(r["checked_only"]["status"], r["baseline"]["status"])
+        self.assertEqual(r["first_interval_conflicts"], {"reference": None, "followup": None})
 
     def test_bounded_search_never_claims_uncertain_budget_or_optimum(self):
         self.create()
