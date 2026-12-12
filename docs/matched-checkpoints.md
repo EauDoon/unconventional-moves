@@ -100,6 +100,12 @@ each side's `conditions` to see which declarations differ. Exact text must
 match. Every row preserves the available readings even when a delta is
 withheld. Each side also lists observations outside the schedule.
 
+Check `first_interval_conflict` on both `reference` and `followup` before
+using the comparison for a new decision. It identifies the first pair of
+observations where additional active minutes exceed elapsed minutes, even
+if both observations fall outside the schedule. A null value means no such
+interval was found. The report keeps the measured differences visible.
+
 `delta_exact` is the decimal value of followup minus reference. An elapsed-hour
 match may involve different active minutes, interventions, starting levels,
 targets, or people. Read those details before drawing a conclusion. A signed
