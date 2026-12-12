@@ -32,8 +32,7 @@ def retrieval_path(needed, requests):
 
 def reviewer_decision(report):
     return {"status": report["status"], "bounds": report["bounds"], "blockers": report["blockers"],
-            "first_interval_conflicts": {side: report[side]["first_interval_conflict"]
-                                         for side in ("reference", "followup")}}
+            "first_interval_conflicts": study_effect.first_interval_conflicts(report)}
 
 
 def packet_from_inputs(state, revision, inputs):

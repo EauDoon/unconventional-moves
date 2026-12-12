@@ -133,6 +133,7 @@ def run(state, revision, args):
             "rule_sha256": report["rule_sha256"], "groups_sha256": digest,
             "reference": report["reference"]["round"], "followup": report["followup"]["round"], "move": report["move"],
             "minimum_effect": report["rule"]["minimum_effect"], "direction": report["direction"],
+            "first_interval_conflicts": study_effect.first_interval_conflicts(report),
             **stress(report, rows, groups, args.withhold),
             "scope": "A withheld group removes the definite classification of each affected scheduled hour. "
                      "Grouping and source labels are reviewer declarations. Measurement conditions, stops, "

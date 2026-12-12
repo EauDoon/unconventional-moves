@@ -7,6 +7,12 @@ share an origin. A stress report withholds each group in turn, then any
 groups the reviewer selects together. All scheduled hours remain in the
 denominator.
 
+Check `first_interval_conflicts` before relying on the result. For each of
+`reference` and `followup`, the report gives the first interval where active
+minutes exceed elapsed minutes, or `null` if none was found. Withholding
+a source changes how much evidence supports the effect. It leaves the
+trial clock unchanged.
+
 ## Review a returned and corrected reading
 
 Complete the [historical return audit](audit-source-return.md) first. In its

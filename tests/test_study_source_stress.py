@@ -70,6 +70,7 @@ class SourceStressTests(unittest.TestCase):
         base = self.stress("A", "B")
         self.assertFalse(base["sensitive_groups"])
         self.assertEqual(base["baseline"]["status"], "threshold_met")
+        self.assertEqual(base["first_interval_conflicts"], {"reference": None, "followup": None})
         self.assertEqual(base["joint"]["status"], "unresolved")
         self.assertEqual(base["joint"]["bounds"], {"planned": 3, "required": 2, "lower": 1, "upper": 3})
         self.assertEqual(base["joint_witness"]["groups"], ["A", "B"])
