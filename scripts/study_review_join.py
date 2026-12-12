@@ -50,7 +50,7 @@ def read_choices(args, proposal_sha, conflicts):
     study.fields(document, "proposal_sha256 choices", "review choices")
     study.require(document["proposal_sha256"] == proposal_sha, "choices belong to a different sheet join")
     rows = document["choices"]
-    study.require(isinstance(rows, list) and len(rows) == len(conflicts), "choose each conflicting field exactly once")
+    study.require(isinstance(rows, list), "review choices must be a list")
     result = {}
     seen = {}
     for position, row in enumerate(rows, 1):
@@ -68,6 +68,13 @@ def read_choices(args, proposal_sha, conflicts):
         study.require(row["select"] in SIDES, f"{name} must select base, left or right")
         study.label(row["reason"], f"{name} reason")
         result[key] = row
+    if len(seen) != len(conflicts):
+        missing = len(conflicts) - len(seen)
+        noun = "choice" if missing == 1 else "choices"
+        for position, key in enumerate(sorted(conflicts), 1):
+            if key not in seen:
+                raise ValueError(f"{missing} missing review {noun}. Restore template position {position} "
+                                 f"({key[1]}) from the original choices template.")
     return result, digest
 
 
