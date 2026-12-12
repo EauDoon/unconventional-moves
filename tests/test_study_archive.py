@@ -27,6 +27,38 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(receipt["bytes"], path.stat().st_size)
         return path, receipt
 
+    def test_new_advance_checks_legacy_intervals_after_restore_and_correction(self):
+        self.setup_round(min_measurements=2)
+        self.allocate()
+        self.start()
+        self.checkpoint(id="A", elapsed_hours=0.2, active_minutes=2, observed_value=0)
+        self.checkpoint(id="B", elapsed_hours=0.3, active_minutes=8, observed_value=2)
+        path, receipt = self.archived()
+        self.db = self.root / "boundary.sqlite"
+        self.cli("restore", path, "--sha256", receipt["sha256"])
+        self.review()
+
+        # Earlier study versions accepted seven added minutes in six elapsed minutes.
+        legacy = json.loads(path.read_text(encoding="utf-8"))
+        trial = legacy["state"]["rounds"]["first"]["trials"]["move-01"]
+        trial["evidence"][1]["active_minutes"] = 9
+        older = self.save("earlier.json", legacy)
+        self.db = self.root / "earlier.sqlite"
+        self.cli("restore", older, "--sha256", hashlib.sha256(older.read_bytes()).hexdigest())
+        self.checkpoint(id="C", elapsed_hours=0.5, active_minutes=9, observed_value=2)
+        before = self.cli("dossier")
+        self.assertIn("elapsed interval", self.review(ok=False))
+        self.assertEqual(self.cli("dossier"), before)
+        self.review(decision="iterate")
+        self.cli("correct", "first", "move-01", "C", "--expected-value", "2", "--value", "3",
+                 "--by", "owner", "--reason", "Updated count", "--reference", "card")
+        args = ["--through", "1", "--by", "reader", "--reason", "Review", "--reference", "card"]
+        corrected = self.cli("dossier")
+        error = self.cli("adjudicate", "first", "move-01", "advance", *args, ok=False)
+        self.assertIn("elapsed interval", error)
+        self.assertEqual(self.cli("dossier"), corrected)
+        self.cli("adjudicate", "first", "move-01", "retire", *args)
+
     def test_restore_preserves_running_and_stopped_trials_and_branches_independently(self):
         self.setup_round(max_active=2)
         self.allocate()

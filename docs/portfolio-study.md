@@ -62,7 +62,10 @@ Active minutes can only increase by the time since the last checkpoint.
 For example, from 0.2 to 0.3 hours you can add up to six active minutes.
 Readings at the same elapsed time must have the same active minutes. Older
 study histories remain readable. New observations use the last recorded
-checkpoint as their starting point.
+checkpoint as their starting point. A new `advance` decision, including one after
+a correction, checks every interval in the trial. If a historical interval
+contains more active time than elapsed time, use `iterate` or `retire`.
+Existing decisions and the original evidence remain readable.
 
 An `observed_value` of zero is measured. Use null for a missing measurement.
 The latest checkpoint governs the decision, including when it reports a
