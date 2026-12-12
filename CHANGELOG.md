@@ -11,6 +11,7 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Fixed
 
+- Source review joins identify which input sheet failed and give the original entry number for a malformed row.
 - When pending choices prevent a joined sheet from being written, both review commands report the count and first pending template position on standard error.
 - Review joins and collections now locate omitted choices in the original template and identify extra duplicate rows in the saved draft.
 - Source review joins and collections identify an invalid choice by its position in the saved file. Duplicate choices also identify the first occurrence.
