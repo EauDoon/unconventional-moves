@@ -78,6 +78,11 @@ Each report retains the study revision, rule digest, original readings and
 accepted correction chains. Use `--expected N` before the operation to pin
 the current workspace revision.
 
+A trial can meet this measurement threshold while its recorded times prevent
+a new advance. Check `first_interval_conflict` on each side of the report.
+It includes the checkpoint IDs and the active and elapsed minutes between
+them. A correction to a measurement leaves these times unchanged.
+
 ## What the rule decides
 
 The reference and followup must be adjacent rounds with the same move and

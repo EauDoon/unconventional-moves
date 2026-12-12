@@ -1,5 +1,6 @@
 """Practical-change decisions through the released study entry point in fresh processes."""
 import hashlib
+import json
 import unittest
 
 try:
@@ -69,6 +70,37 @@ class EffectTests(unittest.TestCase):
         self.db = self.root / "portable.sqlite"
         self.cli("restore", archive, "--sha256", h)
         self.assertEqual(self.report(), final)
+
+    def test_off_schedule_interval_conflict_is_visible_after_restore_and_correction(self):
+        self.adjacent()
+        self.prepare(1)
+        self.make(required=1)
+        self.assertIsNone(self.report()["followup"]["first_interval_conflict"])
+        self.open_next()
+        self.observe("next", "A", 0.2, 0, active_minutes=2)
+        self.observe("next", "B", 0.3, 2, active_minutes=8)
+        self.observe("next", "C", 1, 4, active_minutes=9)
+        self.assertIsNone(self.report()["followup"]["first_interval_conflict"])
+
+        # Older archives permitted this seven-minute increase over six minutes.
+        archive = self.root / "trial.json"
+        self.cli("archive", "--output", archive)
+        legacy = json.loads(archive.read_text(encoding="utf-8"))
+        legacy["state"]["rounds"]["next"]["trials"]["move-01"]["evidence"][1]["active_minutes"] = 9
+        saved = self.save("legacy.json", legacy)
+        self.db = self.root / "restored.sqlite"
+        self.cli("restore", saved, "--sha256", hashlib.sha256(saved.read_bytes()).hexdigest())
+        self.correct("C", 4, 5)
+        before = self.cli("dossier")
+        matched = self.cli("matched-report", self.schedule, "--sha256", self.sha)
+        effect = self.report()
+        for report in (matched, effect):
+            self.assertIsNone(report["reference"]["first_interval_conflict"])
+            self.assertEqual(report["followup"]["first_interval_conflict"],
+                             {"from_id": "A", "to_id": "B", "active_minutes": "7", "elapsed_minutes": "6"})
+            self.assertEqual(report["checkpoints"][0]["delta_exact"], "3")
+        self.assertEqual(effect["status"], "threshold_met")
+        self.assertEqual(self.cli("dossier"), before)
 
     def test_manual_stop_overrides_any_success_and_duplicate_is_unknown(self):
         self.adjacent()

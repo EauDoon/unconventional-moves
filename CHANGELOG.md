@@ -21,6 +21,7 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Matched and practical-effect reports now show the first timing conflict in each trial, including observations outside the comparison schedule.
 - Study comparisons and dossiers identify the first checkpoint pair that prevents advancement on timing grounds. A refused advance reports the same pair and both minute counts.
 - Screen candidate experiments against a finish deadline, with the latest finish and hours of slack for each move. The report identifies the latest start that could fit and flags experiments whose duration alone exceeds the deadline.
 

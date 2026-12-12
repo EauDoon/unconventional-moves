@@ -137,6 +137,7 @@ def side(state, key, move_id, schedule):
             "conditions": conditions(rnd, move, trial), "baseline": move["experiment"]["baseline"],
             "target": move["experiment"]["target"], "concrete_move": move["concrete_move"],
             "total_observations": len(entries),
+            "first_interval_conflict": study.first_interval_conflict(entries),
             "off_schedule": [{"elapsed_hours": plain(clock), "evidence_ids": [r["id"] for r in readings]}
                              for clock, readings in grouped.items() if clock not in planned]}
     checkpoints = []
