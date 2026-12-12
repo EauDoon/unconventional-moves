@@ -113,6 +113,12 @@ assert report["status"] == "insufficient_available"
 PY
 ```
 
+If a sheet fails validation, the error identifies the base, left or right
+sheet. For an entry error, count from 1 in that file's `entries` list.
+For example, `right sheet: entry 2` points to the second entry even if
+the other reviewer saved the groups in a different order. After correcting
+a sheet, check its new digest before repeating the join.
+
 An effort estimate can change independently of a review. Each review status
 and its reference travel together, including two different citations for
 the same status. Identical edits combine automatically. A conflict requires
