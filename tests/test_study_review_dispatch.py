@@ -88,6 +88,27 @@ class DispatchTests(unittest.TestCase):
         self.assertIn("starting sheet", error)
         self.assertEqual([sha(path) for path in pinned], before)
 
+    def test_collection_locates_json_errors_in_either_return(self):
+        self.change("right", "C", "checked", "Synthetic C")
+        original = self.case.root / "original.json"
+        expected = self.collect("--joined-sheet", original)
+        out = self.case.root / "corrected.json"
+        draft = self.case.root / "draft.json"
+        draft.write_bytes(b'{\n  "edits": [],\n}')
+        with self.assertRaises(json.JSONDecodeError) as syntax:
+            json.loads(draft.read_bytes())
+        location = f"line {syntax.exception.lineno} column {syntax.exception.colno}"
+        for side in ("left", "right"):
+            with self.subTest(side=side):
+                error = self.collect("--" + side + "-return", draft, "--" + side + "-sha256", sha(draft),
+                                     "--joined-sheet", out, ok=False)
+                self.assertIn(side + " return", error)
+                self.assertIn(location, error)
+                self.assertFalse(out.exists())
+                self.assertEqual(sha(self.case.db), self.db_sha)
+        self.assertEqual(self.collect("--joined-sheet", out), expected)
+        self.assertEqual(out.read_bytes(), original.read_bytes())
+
     def test_collection_identifies_which_return_field_needs_correction(self):
         self.change("right", "C", "checked", "Synthetic C")
         original = self.case.root / "original.json"

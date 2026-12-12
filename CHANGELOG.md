@@ -11,6 +11,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Fixed
 
+- Source review collection identifies the left or right return when JSON
+  parsing fails and retains the parser's line and column.
 - Source review collection now distinguishes a changed reviewer label from
   a return for the other slot and a format mismatch from a different dispatch.
 
