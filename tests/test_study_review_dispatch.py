@@ -165,7 +165,12 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(preview["choices_template"], draft)
         self.assertEqual(preview["status"], "conflicts")
         out = self.case.root / "unwritten.json"
-        self.collect(*args, "--joined-sheet", out, ok=False)
+        reversed_draft = {**draft, "choices": list(reversed(draft["choices"]))}
+        saved = self.case.save("reversed.json", reversed_draft)
+        message = self.collect("--choices", saved, "--choices-sha256", sha(saved),
+                               "--joined-sheet", out, ok=False)
+        self.assertIn("1 pending choice.", message)
+        self.assertIn("template position 1 (review)", message)
         self.assertFalse(out.exists())
         blank, filled = draft["choices"]
         for rows, issue in (

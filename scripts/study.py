@@ -473,5 +473,11 @@ def run(args):
         print("FAIL " + json.dumps(str(exc), ensure_ascii=True)[1:-1], file=sys.stderr)
         return 1
     if args.operation in ("source-review-join", "source-review-collect") and args.joined_sheet and not report["sheet_written"]:
+        choices = report["choices_template"]["choices"]
+        pending = [(index, row["field"]) for index, row in enumerate(choices, 1) if row["select"] is None]
+        position, field = pending[0]
+        noun = "choice" if len(pending) == 1 else "choices"
+        print(f"FAIL Joined sheet not written. {len(pending)} pending {noun}. "
+              f"Complete select and reason at template position {position} ({field}).", file=sys.stderr)
         return 1
     return 1 if args.operation in (*study_sources.COMMANDS, "audit-return") and not report["verified"] else 0

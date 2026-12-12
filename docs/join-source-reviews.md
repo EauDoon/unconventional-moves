@@ -119,8 +119,10 @@ the same status. Identical edits combine automatically. A conflict requires
 one `base`, `left` or `right` choice and a reason for each competing
 field. The output records all three values and the selected side. With
 `--joined-sheet`, outstanding conflicts return a nonzero exit status,
-print the comparison and leave the requested path unused. Previewing
-without that option prints the comparison on standard output.
+leave the requested path unused and keep the comparison on standard output.
+Standard error reports how many choices remain and where to start. Count
+from 1 in the returned template, even if you reordered the saved draft.
+A preview without that option still succeeds with pending choices.
 
 ### Resume a partial review
 
