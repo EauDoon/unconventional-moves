@@ -24,10 +24,6 @@ SCOPE = ("This audit checks whether the supplied bytes reproduce the amendments 
          "identical history produced by another route. Later changes are reported from the target study.")
 
 
-def decision(report):
-    return {key: report[key] for key in ("status", "bounds", "blockers")}
-
-
 def trace_readings(state, positions):
     """Positions are one-based amendment ordinals from replay of this batch."""
     trials = defaultdict(dict)
@@ -91,9 +87,11 @@ def audit(state, revision, args):
         if not comparison["matches"]:
             return {**report, "status": stage}
         stage = "decision_replay_rejected"
-        then = decision(study_effect.evaluate_at(historical, import_revision, inputs))
-        now = then if revision == import_revision else decision(study_effect.evaluate_at(state, revision, inputs))
-        report.update(records=trace_readings(state, positions), before=decision(prior), at_import=then, current=now,
+        then = study_requests.reviewer_decision(study_effect.evaluate_at(historical, import_revision, inputs))
+        now = then if revision == import_revision else study_requests.reviewer_decision(
+            study_effect.evaluate_at(state, revision, inputs))
+        before_decision = {key: prior[key] for key in then}
+        report.update(records=trace_readings(state, positions), before=before_decision, at_import=then, current=now,
                       inputs={**applied, "rule_sha256": inputs.digest, "schedule_sha256": inputs.schedule_sha256,
                               "baseline_sha256": inputs.rule["baseline_sha256"]})
     except (OSError, UnicodeError, ValueError, TypeError, KeyError, RecursionError, OverflowError) as exc:

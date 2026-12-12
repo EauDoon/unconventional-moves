@@ -30,6 +30,12 @@ def retrieval_path(needed, requests):
             "elapsed_hours": [row["elapsed_hours"] for row in prefix]}
 
 
+def reviewer_decision(report):
+    return {"status": report["status"], "bounds": report["bounds"], "blockers": report["blockers"],
+            "first_interval_conflicts": {side: report[side]["first_interval_conflict"]
+                                         for side in ("reference", "followup")}}
+
+
 def packet_from_inputs(state, revision, inputs):
     study_archive.validate_state(state, revision)
     report = study_effect.evaluate_at(state, revision, inputs)
@@ -61,7 +67,7 @@ def packet_from_inputs(state, revision, inputs):
         requests = []
     packet = {"format": FORMAT, "revision": revision, "state_sha256": moves.plan_digest(state),
               "rule_sha256": report["rule_sha256"], "requests": requests}
-    receipt = {"revision": revision, "status": report["status"], "bounds": bounds, "blockers": report["blockers"],
+    receipt = {"revision": revision, **reviewer_decision(report),
                "paths": paths, "recoverable_hours": available_hours, "unrecoverable": unavailable}
     return packet, receipt
 
