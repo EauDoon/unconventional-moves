@@ -195,21 +195,34 @@ def start(rnd, plan, move, trial, args):
     trial["status"] = "active"
 
 
-def check_interval(previous, entry):
+def interval_conflict(previous, entry):
     hours, minutes = Decimal(str(entry["elapsed_hours"])), Decimal(str(entry["active_minutes"]))
     prior_hours = Decimal(str(previous["elapsed_hours"]))
     prior_minutes = Decimal(str(previous["active_minutes"]))
     with localcontext() as context:
         context.prec = moves._exact_precision(hours, prior_hours, minutes, prior_minutes)
-        require(minutes - prior_minutes <= (hours - prior_hours) * 60,
-                "active-time increase exceeds the elapsed interval")
+        active = minutes - prior_minutes
+        elapsed = (hours - prior_hours) * 60
+        if active > elapsed:
+            return {"from_id": previous["id"], "to_id": entry["id"],
+                    "active_minutes": format(active.normalize(), "f"),
+                    "elapsed_minutes": format(elapsed.normalize(), "f")}
+    return None
 
 
-def check_advance_intervals(trial):
-    # Recheck earlier observations for new decisions, never rewrite a historical review.
-    entries = trial["evidence"]
+def first_interval_conflict(entries):
     for index in range(1, len(entries)):
-        check_interval(entries[index - 1], entries[index])
+        conflict = interval_conflict(entries[index - 1], entries[index])
+        if conflict:
+            return conflict
+    return None
+
+
+def require_feasible_interval(conflict):
+    if conflict:
+        raise ValueError("active-time increase exceeds the elapsed interval from "
+                         f"{conflict['from_id']} to {conflict['to_id']} "
+                         f"({conflict['active_minutes']} active minutes in {conflict['elapsed_minutes']} elapsed minutes)")
 
 
 def record_evidence(move, trial, entry, *, existing=None, replay=False):
@@ -230,7 +243,7 @@ def record_evidence(move, trial, entry, *, existing=None, replay=False):
                 "cumulative hours and minutes cannot decrease")
         # Older archives allowed intervals that were only checked cumulatively.
         if not replay:
-            check_interval(previous, entry)
+            require_feasible_interval(interval_conflict(previous, entry))
     if entry["active_minutes"] >= trial["minutes"]:
         reasons.append("allocated_minutes_reached")
     trial["evidence"].append(entry)
@@ -250,6 +263,7 @@ def result_for(trial, move):
             "baseline": card["baseline"], "target": card["target"], "latest": latest, "target_met": met,
             "measurements": measured, "observations": len(entries), "minutes_reserved": trial["minutes"],
             "minutes_used": entries[-1]["active_minutes"] if entries else 0, "status": trial["status"],
+            "first_interval_conflict": first_interval_conflict(entries),
             "stop": trial["stop"], "decision": study_corrections.current_review(trial)}
 
 
@@ -310,8 +324,8 @@ def edit(state, args):
             require(args.decision == "retire", "an unstarted trial can only be retired")
         if args.decision == "advance":
             require_current(state, args.round)
-            check_advance_intervals(trial)
             result = result_for(trial, move)
+            require_feasible_interval(result["first_interval_conflict"])
             require(trial["stop"] is None and result["target_met"] and
                     result["measurements"] >= rnd["design"]["min_measurements"],
                     "advance requires sufficient measurements, latest target met, and no stop")
