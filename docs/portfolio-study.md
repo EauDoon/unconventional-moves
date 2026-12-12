@@ -57,8 +57,14 @@ The following behaviors are covered by the real-process
 ## Enter observations and decisions
 
 Copy [the evidence example](../examples/study-evidence.json) for each checkpoint.
-Use cumulative active minutes and elapsed hours since that trial opened. An
-`observed_value` of zero is measured. Use null for a missing measurement.
+Use cumulative active minutes and elapsed hours since that trial opened.
+Active minutes can only increase by the time since the last checkpoint.
+For example, from 0.2 to 0.3 hours you can add up to six active minutes.
+Readings at the same elapsed time must have the same active minutes. Older
+study histories remain readable. New observations use the last recorded
+checkpoint as their starting point.
+
+An `observed_value` of zero is measured. Use null for a missing measurement.
 The latest checkpoint governs the decision, including when it reports a
 missing value. A repeated observation ID with changed content fails. Each
 ID should describe one actual checkpoint. Counts do not establish independence.
