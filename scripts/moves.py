@@ -796,10 +796,13 @@ def review_timeline(plan: dict, observations: object) -> dict:
     checkpoints, stop_reasons = [], set()
     previous_hours, previous_minutes, first_stop = -1, -1, None
     for index, observation in enumerate(observations, 1):
-        review = _review_bound_outcome(observation, move, digest, plan["high_stakes"])
+        try:
+            review = _review_bound_outcome(observation, move, digest, plan["high_stakes"])
+        except ValueError as exc:
+            raise ValueError(f"{exc} (checkpoint {index})") from exc
         hours, minutes = observation["elapsed_hours"], observation["active_minutes"]
         if hours <= previous_hours or minutes < previous_minutes:
-            raise ValueError("timeline requires increasing elapsed hours and nondecreasing cumulative active minutes")
+            raise ValueError(f"timeline requires increasing elapsed hours and nondecreasing cumulative active minutes (checkpoint {index})")
         elapsed, active = Decimal(str(hours)), Decimal(str(minutes))
         # The first interval starts at zero; later ones at the previous checkpoint.
         start_hours, start_minutes = Decimal(str(max(0, previous_hours))), Decimal(str(max(0, previous_minutes)))
@@ -810,7 +813,7 @@ def review_timeline(plan: dict, observations: object) -> dict:
             interval_hours = elapsed - start_hours
             interval_minutes = active - start_minutes
             if index > 1 and interval_minutes > interval_hours * 60:
-                raise ValueError("checkpoint active-time increase exceeds the elapsed interval")
+                raise ValueError(f"checkpoint active-time increase exceeds the elapsed interval (checkpoint {index})")
             fraction = str(interval_minutes / (interval_hours * 60)) if interval_hours else None
         stop_reasons.update(review["reasons"])
         if stop_reasons and first_stop is None:
@@ -951,13 +954,16 @@ def reconcile_history(plan: dict, left: list, right: list) -> dict:
     """Compare two ordered observation files bound to one selected experiment."""
     move = selected_move(plan)
 
-    def summarize(history: list) -> dict:
+    def summarize(history: list, side: str) -> dict:
         # An empty restored history has no observation to bind or review.
-        timeline = review_timeline(plan, history) if history else None
+        try:
+            timeline = review_timeline(plan, history) if history else None
+        except ValueError as exc:
+            raise ValueError(f"{side} history: {exc}") from exc
         return {"checkpoints": len(history), "observations_sha256": plan_digest({"observations": history}),
                 "first_stop_checkpoint": timeline["first_stop_checkpoint"] if timeline else None}
 
-    left_summary, right_summary = summarize(left), summarize(right)
+    left_summary, right_summary = summarize(left, "left"), summarize(right, "right")
     common = 0
     difference = None
     for left_record, right_record in zip(left, right):
