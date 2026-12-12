@@ -64,6 +64,11 @@ def rule_plan(state, revision, args):
     return {**rule, "sha256": hashlib.sha256(raw.encode("ascii")).hexdigest()}
 
 
+def first_interval_conflicts(report):
+    """Keep trial timing warnings visible when summarizing a decision for reviewers."""
+    return {side: report[side]["first_interval_conflict"] for side in ("reference", "followup")}
+
+
 def conclusion(hits, unknown, required, planned, blockers):
     if blockers:
         return "blocked", None

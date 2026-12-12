@@ -5,11 +5,12 @@ import hashlib
 from pathlib import Path
 
 try:
-    from . import moves, study, study_checkpoints, study_review_dispatch, study_review_join, study_source_stress
+    from . import moves, study, study_checkpoints, study_effect, study_review_dispatch, study_review_join, study_source_stress
 except ImportError:
     import moves
     import study
     import study_checkpoints
+    import study_effect
     import study_review_dispatch
     import study_review_join
     import study_source_stress
@@ -176,6 +177,7 @@ def run(state, revision, args):
     for source, group in sorted(groups.items()):
         labels.setdefault(group, []).append(source)
     return {**binding, "format": REPORT, "sheet_sha256": sheet_hash, **result,
+            "first_interval_conflicts": study_effect.first_interval_conflicts(report),
             "worklist": [{**ledger[g], "sources": labels[g]} for g in result["review_groups"]],
             "checked_references": {g: ledger[g]["reference"] for g in result["checked_groups"]},
             "scope": "Costs are additional reviewer-declared effort units. Only groups marked checked count toward "

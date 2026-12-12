@@ -12,6 +12,12 @@ apparently cheapest next hour would cost eight units. Checking B, C and D
 costs six and supports two complete hours. A group is charged once even
 when several hours or both sides use it.
 
+Even when the plan says `supported_now` at zero additional cost, read
+`first_interval_conflicts` for both trials. An interval with more active
+minutes than elapsed minutes can still prevent advancement. The report
+gives the two observation IDs and both durations, or `null` for a trial
+with no conflict.
+
 ## Plan the next checks on a restored study
 
 Complete the [source-dependence walkthrough](source-dependence.md) first.
