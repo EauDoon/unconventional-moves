@@ -120,8 +120,28 @@ class ReturnAuditTests(unittest.TestCase):
         self.assertEqual((stress["baseline"]["status"], stress["joint"]["status"]), ("threshold_met", "unresolved"))
         self.assertEqual(plan["first_interval_conflicts"], conflicts)
         self.assertEqual((plan["status"], plan["cost"]["upper"]), ("supported_now", 0))
+        self.check_timing_during_join(args, sheet, checked, conflicts)
         self.assertIn("from A to B", self.cli("review", "next", "move-01", "advance",
                                              "--by", "Reviewer", "--reason", "Repeat", ok=False))
+
+    def check_timing_during_join(self, args, sheet, checked, conflicts):
+        alternative = json.loads(sheet.read_bytes())
+        alternative["entries"][0].update(status="unavailable", reference="Missing notebook")
+        other = self.save("other.json", alternative)
+        join = ["source-review-join", *args, "--base-sheet", sheet, "--base-sha256", sha(sheet),
+                "--left-sheet", checked, "--left-sha256", sha(checked), "--right-sheet", other, "--right-sha256", sha(other)]
+        preview = self.cli(*join)
+        self.assertEqual(preview["status"], "conflicts")
+        self.assertEqual(preview["first_interval_conflicts"], conflicts)
+        choices = preview["choices_template"]
+        self.assertEqual(set(choices), {"proposal_sha256", "choices"})
+        choices["choices"][0].update(select="left", reason="Notebook located")
+        pick = self.save("choice.json", choices)
+        out = self.root / "joined.json"
+        result = self.cli(*join, "--choices", pick, "--choices-sha256", sha(pick), "--joined-sheet", out)
+        self.assertEqual(result["first_interval_conflicts"], conflicts)
+        self.assertEqual(result["proposal_sha256"], preview["proposal_sha256"])
+        self.assertEqual(json.loads(out.read_bytes()), json.loads(checked.read_bytes()))
 
     def test_three_cell_batch_exact_later_and_restore(self):
         self.prepare_return()
