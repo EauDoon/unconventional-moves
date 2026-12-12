@@ -33,6 +33,34 @@ class ReviewJoinTests(unittest.TestCase):
             inputs.extend(["--" + side + "-sheet", file, "--" + side + "-sha256", planner.fixture.sha(file)])
         return self.case.cli("source-review-join", *self.case.pinned, *inputs, *extra, ok=ok)
 
+    def test_join_names_the_failing_sheet_and_entry_in_file_order(self):
+        self.side("left", {"B": {"status": "checked", "reference": "Notebook B"}})
+        self.side("right", {"C": {"status": "checked", "reference": "Notebook C"}})
+        db = planner.fixture.sha(self.case.db)
+        out = self.case.root / "combined.json"
+        preview = self.join()
+        for index, side in enumerate(("base", "left", "right"), 1):
+            with self.subTest(side=side):
+                option = "--" + side + "-sha256"
+                message = self.join(option, "0" * 64, "--joined-sheet", out, ok=False)
+                self.assertIn(side + " sheet", message)
+                self.assertIn("differs from the supplied SHA-256", message)
+                self.assertFalse(out.exists())
+                sheet = json.loads(self.files[side].read_bytes())
+                sheet["entries"].reverse()
+                sheet["entries"][index - 1].update(status="checked", reference="")
+                bad = self.case.save("incomplete.json", sheet)
+                message = self.join("--" + side + "-sheet", bad, option, planner.fixture.sha(bad),
+                                    "--joined-sheet", out, ok=False)
+                self.assertIn(f"{side} sheet", message)
+                self.assertIn(f"entry {index}", message)
+                self.assertIn("review reference", message)
+                self.assertFalse(out.exists())
+                self.assertEqual(planner.fixture.sha(self.case.db), db)
+        completed = self.join("--joined-sheet", out)
+        self.assertEqual(completed["joined_sha256"], preview["joined_sha256"])
+        self.assertEqual(planner.fixture.sha(out), preview["joined_sha256"])
+
     def test_disjoint_checks_combine_and_relocated_archive_reproduces_receipt(self):
         self.side("left", {"B": {"status": "checked", "reference": "Synthetic notebook B"}})
         self.side("right", {g: {"status": "checked", "reference": "Synthetic notebook " + g} for g in ("C", "D")})
