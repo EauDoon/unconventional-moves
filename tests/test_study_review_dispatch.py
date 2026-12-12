@@ -168,10 +168,19 @@ class DispatchTests(unittest.TestCase):
         self.collect(*args, "--joined-sheet", out, ok=False)
         self.assertFalse(out.exists())
         blank, filled = draft["choices"]
-        for rows in ([blank, blank], [{**blank, "select": "left"}, filled],
-                     [{**blank, "reason": "No choice"}, filled]):
+        for rows, issue in (
+            ([blank, blank], "review choice 2 duplicates review choice 1"),
+            ([blank, {**filled, "group": "other"}], "review choice 2 does not match a conflict"),
+            ([{**blank, "select": "left"}, filled], "review choice 1 requires select and reason"),
+            ([{**blank, "reason": "No choice"}, filled], "review choice 1 requires select and reason"),
+            ([blank, {**filled, "reason": "  "}], "review choice 2 reason"),
+            ([blank, {**filled, "select": "neither"}], "review choice 2 must select"),
+        ):
             bad = self.case.save("bad.json", {**draft, "choices": rows})
-            self.collect("--choices", bad, "--choices-sha256", sha(bad), ok=False)
+            message = self.collect("--choices", bad, "--choices-sha256", sha(bad),
+                                   "--joined-sheet", out, ok=False)
+            self.assertIn(issue, message)
+            self.assertFalse(out.exists())
         self.assertEqual(self.db_sha, sha(self.case.db))
 
     def test_collection_locates_the_return_and_edit_to_correct(self):

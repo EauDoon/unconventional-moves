@@ -118,6 +118,17 @@ class ReviewJoinTests(unittest.TestCase):
         resumed = self.join(*args)
         self.assertEqual(resumed, preview)
         choices = resumed["choices_template"]
+        for reverse, position in ((False, 2), (True, 1)):
+            unfinished = copy.deepcopy(choices)
+            unfinished["choices"][1]["select"] = "base"
+            if reverse:
+                unfinished["choices"].reverse()
+            bad = self.case.save("unfinished.json", unfinished)
+            message = self.join("--choices", bad, "--choices-sha256", planner.fixture.sha(bad),
+                                "--joined-sheet", out, ok=False)
+            self.assertIn(f"review choice {position}", message)
+            self.assertIn("select and reason", message)
+            self.assertFalse(out.exists())
         choices["choices"][1].update(select="base", reason="Keep original estimate")
         complete = self.case.save("complete.json", choices)
         receipt = self.join("--choices", complete, "--choices-sha256", planner.fixture.sha(complete),

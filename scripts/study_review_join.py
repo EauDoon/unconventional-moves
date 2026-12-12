@@ -52,16 +52,21 @@ def read_choices(args, proposal_sha, conflicts):
     rows = document["choices"]
     study.require(isinstance(rows, list) and len(rows) == len(conflicts), "choose each conflicting field exactly once")
     result = {}
-    seen = set()
-    for row in rows:
-        study.fields(row, "group field select reason", "review choice")
-        key = (study.label(row["group"], "group"), study.label(row["field"], "field"))
-        study.require(key in conflicts and key not in seen, "choose each conflicting field exactly once")
-        seen.add(key)
+    seen = {}
+    for position, row in enumerate(rows, 1):
+        name = f"review choice {position}"
+        study.fields(row, "group field select reason", name)
+        key = (study.label(row["group"], f"{name} group"), study.label(row["field"], f"{name} field"))
+        study.require(key in conflicts, f"{name} does not match a conflict")
+        if key in seen:
+            raise ValueError(f"{name} duplicates review choice {seen[key]}")
+        seen[key] = position
         if row["select"] is None and row["reason"] is None:
             continue
-        study.require(row["select"] in SIDES, "select base, left or right for each conflict")
-        study.label(row["reason"], "choice reason")
+        study.require(row["select"] is not None and row["reason"] is not None,
+                      f"{name} requires select and reason together or both null")
+        study.require(row["select"] in SIDES, f"{name} must select base, left or right")
+        study.label(row["reason"], f"{name} reason")
         result[key] = row
     return result, digest
 
