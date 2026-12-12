@@ -129,6 +129,11 @@ conflicting row in `choices_template`. Fill `select` and `reason` together
 for each decision. Leave both values `null` for a pending decision. Save
 the template and preview it using `--choices` and `--choices-sha256`.
 
+If a choice is invalid, count from 1 in the saved file's `choices` array.
+For example, `review choice 2 duplicates review choice 1` means the
+second entry repeats the first group and field. Check it against the
+template, correct the entry, then recompute the file digest.
+
 While any choice is pending, the preview keeps completed decisions and
 reasons in `choices_template`. It reports `conflicts` and a null
 `joined_sha256`. Save that template to resume, update the digest after
