@@ -11,6 +11,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Fixed
 
+- Source request receipts and return audits show the first conflicting time interval in each trial, including when a recovered measurement meets the threshold.
+
 - New advance decisions check the entire trial for impossible time intervals, including after a restore or a measurement correction. Existing reviews remain readable.
 - Study observations reject increases in active minutes that exceed the interval since the last reading. Existing archives still restore and identical retries leave the study unchanged.
 - History reconciliation shows cumulative decisions and stop reasons on both sides, including stops recorded after the first.

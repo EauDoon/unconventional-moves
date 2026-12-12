@@ -6,6 +6,11 @@ corrected away and then restored? Replay the original import and trace its
 specific amendments. The audit also shows the effect-rule decision before
 the import, immediately afterwards and at the current study revision.
 
+Each decision includes `first_interval_conflicts` for both trials, including
+intervals outside the scheduled hours. A threshold can be met while a timing
+conflict still prevents advancement. Check the card IDs and minute counts
+in the decision for the revision you are reviewing.
+
 ## Retain the inputs
 
 At collection time, retain the pre-import study archive and its SHA-256,
