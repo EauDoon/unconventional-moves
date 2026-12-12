@@ -35,11 +35,14 @@ def entries_for(document, binding, names):
     entries = document["entries"]
     study.require(isinstance(entries, list) and len(entries) == len(names), "list every group exactly once")
     result = {}
-    for entry in entries:
-        study.fields(entry, "group effort status reference", "review entry")
-        name = study.label(entry["group"], "group")
-        study.require(name in names and name not in result, "unknown or duplicate group")
-        validate_values(entry)
+    for index, entry in enumerate(entries, 1):
+        try:
+            study.fields(entry, "group effort status reference", "review entry")
+            name = study.label(entry["group"], "group")
+            study.require(name in names and name not in result, "unknown or duplicate group")
+            validate_values(entry)
+        except ValueError as exc:
+            raise ValueError(f"entry {index}: {exc}") from exc
         result[name] = entry
     return result
 
@@ -174,8 +177,11 @@ def run(state, revision, args):
     if args.operation == "source-review-join":
         sheets, digests = {}, {}
         for side in study_review_join.SIDES:
-            sheets[side], digests[side] = read_sheet(getattr(args, side + "_sheet"), getattr(args, side + "_sha256"),
-                                                    binding, names)
+            try:
+                sheets[side], digests[side] = read_sheet(
+                    getattr(args, side + "_sheet"), getattr(args, side + "_sha256"), binding, names)
+            except (OSError, ValueError) as exc:
+                raise ValueError(f"{side} sheet: {exc}") from exc
         receipt = study_review_join.join(args, binding, sheets, digests)
         return {**receipt, "first_interval_conflicts": timing}
     ledger, sheet_hash = read_sheet(args.sheet, args.sheet_sha256, binding, names)
