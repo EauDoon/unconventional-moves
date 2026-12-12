@@ -89,6 +89,12 @@ If collection reports `right return, edit 2`, check the second item of the
 right return's `edits` list. Correct the item and rerun collection with the
 updated return digest. Keep the original dispatch and starting sheet.
 
+If the slot is wrong, check which file you supplied for each side. If the
+reviewer label differs, compare it with the original template for that slot,
+including spaces and capitalization. Confirm the assignment before correcting
+a typo and recording the updated return digest. A return for another dispatch
+requires the matching dispatch and starting sheet.
+
 ### Recover a lost return template
 
 If you lose `issued.json` but retain the dispatch, the starting sheet and

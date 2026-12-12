@@ -11,6 +11,9 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Fixed
 
+- Source review collection now distinguishes a changed reviewer label from
+  a return for the other slot and a format mismatch from a different dispatch.
+
 - Source review joins identify which input sheet failed and give the original entry number for a malformed row.
 - When pending choices prevent a joined sheet from being written, both review commands report the count and first pending template position on standard error.
 - Review joins and collections now locate omitted choices in the original template and identify extra duplicate rows in the saved draft.
