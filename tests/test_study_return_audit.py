@@ -103,6 +103,23 @@ class ReturnAuditTests(unittest.TestCase):
         self.assertEqual(set(returned), {"revision", "applied", "packet_sha256", "returns_sha256"})
         for stage in ("before", "at_import", "current"):
             self.assertEqual(audit[stage]["first_interval_conflicts"], conflicts)
+
+        args = [self.rule, "--sha256", self.rsha, "--schedule", self.schedule, "--baseline", self.baseline]
+        groups = self.root / "groups.json"
+        mapping = self.cli("source-map", *args, "--output", groups)
+        args.extend(["--groups", groups, "--groups-sha256", mapping["sha256"]])
+        sheet = self.root / "sheet.json"
+        self.cli("source-review-sheet", *args, "--output", sheet)
+        draft = json.loads(sheet.read_bytes())
+        for entry in draft["entries"]:
+            entry.update(status="checked", reference="Checked " + entry["group"])
+        checked = self.save("checked.json", draft)
+        stress = self.cli("source-stress", *args, "--withhold", draft["entries"][0]["group"])
+        plan = self.cli("source-review-plan", *args, "--sheet", checked, "--sheet-sha256", sha(checked), "--budget", 0)
+        self.assertEqual(stress["first_interval_conflicts"], conflicts)
+        self.assertEqual((stress["baseline"]["status"], stress["joint"]["status"]), ("threshold_met", "unresolved"))
+        self.assertEqual(plan["first_interval_conflicts"], conflicts)
+        self.assertEqual((plan["status"], plan["cost"]["upper"]), ("supported_now", 0))
         self.assertIn("from A to B", self.cli("review", "next", "move-01", "advance",
                                              "--by", "Reviewer", "--reason", "Repeat", ok=False))
 
