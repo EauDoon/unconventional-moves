@@ -961,7 +961,10 @@ def reconcile_history(plan: dict, left: list, right: list) -> dict:
         except ValueError as exc:
             raise ValueError(f"{side} history: {exc}") from exc
         return {"checkpoints": len(history), "observations_sha256": plan_digest({"observations": history}),
-                "first_stop_checkpoint": timeline["first_stop_checkpoint"] if timeline else None}
+                "decision": timeline["decision"] if timeline else "human_review_required",
+                "reasons": timeline["reasons"] if timeline else [],
+                "first_stop_checkpoint": timeline["first_stop_checkpoint"] if timeline else None,
+                "observations_after_stop": timeline["observations_after_stop"] if timeline else False}
 
     left_summary, right_summary = summarize(left, "left"), summarize(right, "right")
     common = 0

@@ -63,6 +63,35 @@ class ReconcileHistoryTests(unittest.TestCase):
                     self.assertEqual(report["left" if left else "right"]["first_stop_checkpoint"], 1)
                 self.saved.unlink()
 
+    def test_reconciliation_keeps_cumulative_stop_reasons_on_each_side(self):
+        prefix = self.history[:1]
+        extended = [*prefix, {**self.history[1], "consent_confirmed": True, "stop_triggered": True}]
+        for short, long in (("left", "right"), ("right", "left")):
+            left, right = (prefix, extended) if short == "left" else (extended, prefix)
+            result = self.compare(left, right, "--save-history", self.saved)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual(self.saved.read_bytes(), getattr(self, long).read_bytes())
+            self.assertEqual(report[short]["reasons"], ["consent_not_confirmed"])
+            self.assertFalse(report[short]["observations_after_stop"])
+            self.assertEqual(report[long]["reasons"], ["consent_not_confirmed", "declared_stop_condition_triggered"])
+            self.assertTrue(report[long]["observations_after_stop"])
+            for side in ("left", "right"):
+                replay = json.loads(run("timeline", self.plan, getattr(self, side)).stdout)
+                self.assertEqual(report[side]["first_stop_checkpoint"], 1)
+                for field in ("decision", "reasons", "observations_after_stop"):
+                    self.assertEqual(report[side][field], replay[field])
+            self.saved.unlink()
+
+        empty = json.loads(self.compare([], []).stdout)["left"]
+        self.assertEqual(empty["decision"], "human_review_required")
+        self.assertEqual(empty["reasons"], [])
+        self.assertFalse(empty["observations_after_stop"])
+        diverged = self.compare(extended, self.history, "--save-history", self.saved)
+        self.assertEqual(diverged.returncode, 1)
+        self.assertFalse(self.saved.exists())
+        self.assertEqual(json.loads(diverged.stdout)["right"]["reasons"], ["consent_not_confirmed"])
+
     def test_divergence_compares_full_records_in_original_order(self):
         for field, value in (("notes", "Different synthetic note."), ("observed_value", None),
                              ("active_minutes", float(self.history[1]["active_minutes"]))):
