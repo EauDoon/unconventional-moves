@@ -5,6 +5,11 @@ digest of their common starting sheet. Each return records only the fields
 its reviewer changed. The collector rebuilds each review against the pinned
 base and carries completed checks into a normal v1 review sheet.
 
+In the collection preview and final receipt, check `first_interval_conflicts`
+for each trial. A timing conflict can still prevent advancement after the
+reviewers agree. The dispatch, return templates and joined sheet omit
+these coordinator warnings.
+
 Use the [review budget example](source-review-plan.md) first. In its
 revision-17 study, the sheet already documents one completed notebook.
 Three more groups could support the original negative decision. This

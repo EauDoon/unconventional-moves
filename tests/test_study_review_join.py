@@ -71,6 +71,7 @@ class ReviewJoinTests(unittest.TestCase):
         out = self.case.root / "decision.json"
         preview = self.join()
         self.assertEqual(preview["status"], "conflicts")
+        self.assertEqual(preview["first_interval_conflicts"], {"reference": None, "followup": None})
         self.assertIsNone(preview["joined_sha256"])
         self.join("--joined-sheet", out, ok=False)
         self.assertFalse(out.exists())
