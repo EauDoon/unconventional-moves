@@ -47,6 +47,21 @@ class DispatchTests(unittest.TestCase):
         self.drafts[side]["edits"].append({"group": group, "field": "review", "before": self.before,
                                          "after": {"status": status, "reference": reference}})
 
+    def test_distinct_reviewer_labels_preserve_original_spelling(self):
+        path = self.case.root / "names.json"
+        decomposed = "Jose\u0301"
+        args = ("source-review-dispatch", *self.case.pinned, "--base-sheet", self.base,
+                "--base-sha256", sha(self.base), "--output", path)
+        for left, right in ((decomposed, "José"), (decomposed, "JOSÉ"), ("ß\u0301", "ss\u0301")):
+            error = self.case.cli(*args, "--left-label", left, "--right-label", right, ok=False)
+            self.assertIn("distinct reviewer labels", error)
+            self.assertFalse(path.exists())
+        receipt = self.case.cli(*args, "--left-label", decomposed, "--right-label", "Jose")
+        self.drafts = receipt["return_templates"]
+        self.assertEqual(self.drafts["left"]["reviewer"], decomposed)
+        self.assertEqual(self.collect(packet=path)["custody"]["reviewers"], {"left": decomposed, "right": "Jose"})
+        self.assertEqual(self.db_sha, sha(self.case.db))
+
     def test_full_sheet_comparator_restored_receipt_and_checked_decision(self):
         self.change("left", "B", "checked", "Synthetic B")
         self.change("right", "C", "checked", "Synthetic C")
