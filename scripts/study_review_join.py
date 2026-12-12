@@ -52,10 +52,14 @@ def read_choices(args, proposal_sha, conflicts):
     rows = document["choices"]
     study.require(isinstance(rows, list) and len(rows) == len(conflicts), "choose each conflicting field exactly once")
     result = {}
+    seen = set()
     for row in rows:
         study.fields(row, "group field select reason", "review choice")
         key = (study.label(row["group"], "group"), study.label(row["field"], "field"))
-        study.require(key in conflicts and key not in result, "choose each conflicting field exactly once")
+        study.require(key in conflicts and key not in seen, "choose each conflicting field exactly once")
+        seen.add(key)
+        if row["select"] is None and row["reason"] is None:
+            continue
         study.require(row["select"] in SIDES, "select base, left or right for each conflict")
         study.label(row["reason"], "choice reason")
         result[key] = row
@@ -85,8 +89,10 @@ def join(args, binding, sheets, digests, *, report_format=FORMAT, custody=None):
             entry.update(value)
 
     pending = sorted(conflicts - choices.keys())
+    # Preserve completed receipts' blank templates. Only drafts carry choices forward.
+    draft = choices if pending else {}
     template = {"proposal_sha256": proposal_sha,
-                "choices": [{"group": group, "field": field, "select": None, "reason": None}
+                "choices": [draft.get((group, field), {"group": group, "field": field, "select": None, "reason": None})
                             for group, field in sorted(conflicts)]}
     output_sha = None
     if not pending:
@@ -112,6 +118,7 @@ def register(subs):
 
 
 def choice_arguments(parser):
-    parser.add_argument("--choices", type=Path, help="proposal-bound choices for all competing fields")
+    parser.add_argument("--choices", type=Path,
+                        help="proposal-bound choices for each conflict (leave select and reason null while pending)")
     parser.add_argument("--choices-sha256")
     parser.add_argument("--joined-sheet", type=Path, help="write the completed v1 sheet to a new path")

@@ -28,6 +28,7 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Source review joins and collections can preview partially completed choices and resume them after restore. A joined sheet still requires every conflict to be resolved.
 - `source-review-templates` recovers blank return templates from a retained study dispatch, so coordinators can keep completed reviews.
 
 - Matched and practical-effect reports now show the first timing conflict in each trial, including observations outside the comparison schedule.
