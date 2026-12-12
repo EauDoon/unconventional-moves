@@ -109,9 +109,10 @@ def collect(args, binding, base, base_sha, validate, validate_values):
     reviewers = document["reviewers"]
     sheets, inputs = {"base": base}, {"base": base_sha}
     for slot in SLOTS:
-        raw, inputs[slot] = study_checkpoints.read_receipted_json(getattr(args, slot + "_return"),
-            getattr(args, slot + "_sha256"), slot + " source review return", max_bytes=2 * study.MAX_STATE)
         try:
+            raw, inputs[slot] = study_checkpoints.read_receipted_json(
+                getattr(args, slot + "_return"), getattr(args, slot + "_sha256"),
+                "source review return", max_bytes=2 * study.MAX_STATE)
             entries = returned_entries(raw, digest, slot, reviewers[slot], base, validate_values)
             sheets[slot] = validate({**binding, "entries": entries}, binding, set(base))
         except ValueError as exc:
