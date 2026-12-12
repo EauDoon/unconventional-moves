@@ -21,6 +21,13 @@ SHEET = "unconventional-moves/source-review-sheet-v1"
 REPORT = "unconventional-moves/source-review-plan-v1"
 
 
+def validate_values(entry):
+    study.integer(entry["effort"], "additional review effort", 1, 2**31 - 1)
+    study.require(entry["status"] in ("available", "checked", "unavailable"), "invalid review status")
+    if entry["reference"] is not None or entry["status"] == "checked":
+        study.label(entry["reference"], "review reference")
+
+
 def entries_for(document, binding, names):
     study.fields(document, "format revision state_sha256 rule_sha256 groups_sha256 entries", "source review sheet")
     study.require(moves.canonical_json({k: document[k] for k in binding}) == moves.canonical_json(binding),
@@ -32,10 +39,7 @@ def entries_for(document, binding, names):
         study.fields(entry, "group effort status reference", "review entry")
         name = study.label(entry["group"], "group")
         study.require(name in names and name not in result, "unknown or duplicate group")
-        study.integer(entry["effort"], "additional review effort", 1, 2**31 - 1)
-        study.require(entry["status"] in ("available", "checked", "unavailable"), "invalid review status")
-        if entry["reference"] is not None or entry["status"] == "checked":
-            study.label(entry["reference"], "review reference")
+        validate_values(entry)
         result[name] = entry
     return result
 
@@ -165,7 +169,7 @@ def run(state, revision, args):
         if args.operation == "source-review-templates":
             document, dispatch_sha = study_review_dispatch.read_dispatch(args, binding, digest)
             return study_review_dispatch.template_receipt(document, dispatch_sha)
-        receipt = study_review_dispatch.collect(args, binding, base, digest, entries_for)
+        receipt = study_review_dispatch.collect(args, binding, base, digest, entries_for, validate_values)
         return {**receipt, "first_interval_conflicts": timing}
     if args.operation == "source-review-join":
         sheets, digests = {}, {}
