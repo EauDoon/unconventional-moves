@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -22,15 +23,18 @@ SLOTS = ("left", "right")
 COMMANDS = ("source-review-dispatch", "source-review-collect")
 
 
-def labels(names):
+def labels(names, *, issuing=False):
     study.fields(names, "left right", "reviewer slots")
-    left, right = (study.label(names[slot], "reviewer label") for slot in SLOTS)
-    study.require(left.strip().casefold() != right.strip().casefold(), "use distinct reviewer labels")
+    left, right = (study.label(names[slot], "reviewer label").strip().casefold() for slot in SLOTS)
+    # Compare canonical spellings for new assignments. Keep existing dispatches collectible.
+    if issuing:
+        left, right = (unicodedata.normalize("NFC", name) for name in (left, right))
+    study.require(left != right, "use distinct reviewer labels")
     return names
 
 
 def issue(args, binding, base_sha):
-    reviewers = labels({"left": args.left_label, "right": args.right_label})
+    reviewers = labels({"left": args.left_label, "right": args.right_label}, issuing=True)
     document = {**binding, "format": DISPATCH, "base_sha256": base_sha, "dispatch_id": uuid.uuid4().hex,
                 "reviewers": reviewers}
     encoded = moves.canonical_json(document) + "\n"
