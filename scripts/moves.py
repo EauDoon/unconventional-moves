@@ -1121,6 +1121,17 @@ def _read_input(reader, path: Path):
         raise InputUnavailable from exc
 
 
+def _read_reconciliation_input(path: Path, side: str) -> tuple[str, list]:
+    try:
+        return _read_input(_read_history_snapshot, path)
+    except InputUnavailable as exc:
+        raise ValueError(f"{side} history: input file is unavailable or not UTF-8") from exc
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{side} history: invalid JSON at line {exc.lineno}, column {exc.colno}") from exc
+    except ValueError as exc:
+        raise ValueError(f"{side} history: {exc}") from exc
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action=VersionAction)
@@ -1294,8 +1305,8 @@ def main(argv: list[str] | None = None) -> int:
             emit(json.dumps(result, indent=2) + "\n", args.output)
         elif args.command == "reconcile-history":
             plan = plan_input(args.plan)
-            left_text, left = _read_input(_read_history_snapshot, args.left)
-            right_text, right = _read_input(_read_history_snapshot, args.right)
+            left_text, left = _read_reconciliation_input(args.left, "left")
+            right_text, right = _read_reconciliation_input(args.right, "right")
             result = reconcile_history(plan, left, right)
             if args.save_history and result["relationship"] != "diverged":
                 emit(right_text if len(right) > len(left) else left_text, args.save_history)
