@@ -109,7 +109,13 @@ class ReviewJoinTests(unittest.TestCase):
         self.assertEqual(preview["choices_template"], draft)
         self.assertEqual(preview["choices_sha256"], planner.fixture.sha(path))
         self.assertEqual([row["selected"] for row in preview["changes"]], ["right", None])
-        self.join(*args, "--joined-sheet", out, ok=False)
+        message = self.join("--joined-sheet", out, ok=False)
+        self.assertIn("2 pending choices", message)
+        self.assertIn("template position 1 (effort)", message)
+        self.assertFalse(out.exists())
+        message = self.join(*args, "--joined-sheet", out, ok=False)
+        self.assertIn("1 pending choice.", message)
+        self.assertIn("template position 2 (effort)", message)
         self.assertFalse(out.exists())
         archive = self.case.root / "archive.json"
         pin = self.case.cli("archive", "--output", archive)["sha256"]
