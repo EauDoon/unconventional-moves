@@ -153,6 +153,27 @@ class DispatchTests(unittest.TestCase):
             raw["dispatch_sha256"] = receipt["dispatch_sha256"]
         self.assertIn("different sheet join", self.collect(*opts, packet=other, ok=False))
 
+    def test_partial_choices_require_distinct_complete_rows_or_blank_pairs(self):
+        for group in ("B", "C"):
+            self.change("left", group, "checked", "Synthetic check")
+            self.change("right", group, "unavailable", "Synthetic hold")
+        draft = self.collect()["choices_template"]
+        draft["choices"][1].update(select="left", reason="Synthetic confirmation")
+        path = self.case.save("pending.json", draft)
+        args = ["--choices", path, "--choices-sha256", sha(path)]
+        preview = self.collect(*args)
+        self.assertEqual(preview["choices_template"], draft)
+        self.assertEqual(preview["status"], "conflicts")
+        out = self.case.root / "unwritten.json"
+        self.collect(*args, "--joined-sheet", out, ok=False)
+        self.assertFalse(out.exists())
+        blank, filled = draft["choices"]
+        for rows in ([blank, blank], [{**blank, "select": "left"}, filled],
+                     [{**blank, "reason": "No choice"}, filled]):
+            bad = self.case.save("bad.json", {**draft, "choices": rows})
+            self.collect("--choices", bad, "--choices-sha256", sha(bad), ok=False)
+        self.assertEqual(self.db_sha, sha(self.case.db))
+
     def test_collection_locates_the_return_and_edit_to_correct(self):
         self.change("left", "B", "checked", "Synthetic B")
         self.change("right", "C", "checked", "Synthetic C")
