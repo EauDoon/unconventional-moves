@@ -21,7 +21,7 @@ class DispatchTests(unittest.TestCase):
         self.base = self.case.sheet
         self.db_sha = sha(self.case.db)
         self.dispatch, self.receipt = self.issue("dispatch.json")
-        self.drafts = self.receipt["return_templates"]
+        self.drafts = copy.deepcopy(self.receipt["return_templates"])
         self.before = {"status": "available", "reference": None}
 
     def issue(self, name, base=None):
@@ -61,6 +61,32 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(self.drafts["left"]["reviewer"], decomposed)
         self.assertEqual(self.collect(packet=path)["custody"]["reviewers"], {"left": decomposed, "right": "Jose"})
         self.assertEqual(self.db_sha, sha(self.case.db))
+
+    def test_restore_templates_keeps_completed_returns_bound_to_the_original_dispatch(self):
+        self.change("left", "B", "checked", "Synthetic B")
+        self.change("right", "C", "checked", "Synthetic C")
+        original = self.case.root / "uninterrupted.json"
+        expected = self.collect("--joined-sheet", original)
+        left = self.drafts["left"]
+        archive = self.case.root / "archive.json"
+        pin = self.case.cli("archive", "--output", archive)["sha256"]
+        self.case.db = self.case.root / "relocated.sqlite"
+        self.case.cli("restore", archive, "--sha256", pin)
+        pinned = [self.case.db, self.dispatch, self.base]
+        before = [sha(path) for path in pinned]
+        args = ("source-review-templates", *self.case.pinned, "--dispatch", self.dispatch,
+                "--dispatch-sha256", self.receipt["dispatch_sha256"])
+        recovered = self.case.cli(*args, "--base-sheet", self.base, "--base-sha256", sha(self.base))
+        self.assertEqual(recovered, self.receipt)
+        self.drafts = recovered["return_templates"]
+        self.drafts["left"] = left
+        self.change("right", "C", "checked", "Synthetic C")
+        restored = self.case.root / "recovered.json"
+        self.assertEqual(self.collect("--joined-sheet", restored), expected)
+        self.assertEqual(restored.read_bytes(), original.read_bytes())
+        error = self.case.cli(*args, "--base-sheet", original, "--base-sha256", sha(original), ok=False)
+        self.assertIn("starting sheet", error)
+        self.assertEqual([sha(path) for path in pinned], before)
 
     def test_full_sheet_comparator_restored_receipt_and_checked_decision(self):
         self.change("left", "B", "checked", "Synthetic B")
