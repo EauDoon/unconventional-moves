@@ -73,9 +73,11 @@ def apply_edit(edit, base, entries, seen):
 
 def returned_entries(document, dispatch_sha, slot, reviewer, base, validate_values):
     study.fields(document, "format dispatch_sha256 slot reviewer edits", "source review return")
-    study.require(document["format"] == RETURN and document["dispatch_sha256"] == dispatch_sha,
-                  "another dispatch or format")
-    study.require(document["slot"] == slot and document["reviewer"] == reviewer, "assigned to another slot")
+    study.require(document["format"] == RETURN, "unexpected return format")
+    study.require(document["dispatch_sha256"] == dispatch_sha, "belongs to another dispatch")
+    study.require(document["slot"] == slot, "assigned to another slot")
+    study.require(document["reviewer"] == reviewer,
+                  "reviewer label differs from the original template, check source-review-templates")
     edits = document["edits"]
     study.require(isinstance(edits, list) and len(edits) <= 2 * len(base), "invalid source review edit list")
     entries = {name: dict(row) for name, row in base.items()}
