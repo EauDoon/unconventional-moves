@@ -195,7 +195,7 @@ def start(rnd, plan, move, trial, args):
     trial["status"] = "active"
 
 
-def record_evidence(move, trial, entry, *, existing=None):
+def record_evidence(move, trial, entry, *, existing=None, replay=False):
     fields(entry, "id observer source observed_value elapsed_hours active_minutes stop_triggered consent_confirmed notes",
            "evidence")
     for name in ("id", "observer", "source", "notes"):
@@ -211,6 +211,15 @@ def record_evidence(move, trial, entry, *, existing=None):
         previous = trial["evidence"][-1]
         require(all(entry[key] >= previous[key] for key in ("elapsed_hours", "active_minutes")),
                 "cumulative hours and minutes cannot decrease")
+        # Older archives allowed intervals that were only checked cumulatively.
+        if not replay:
+            hours, minutes = Decimal(str(entry["elapsed_hours"])), Decimal(str(entry["active_minutes"]))
+            prior_hours = Decimal(str(previous["elapsed_hours"]))
+            prior_minutes = Decimal(str(previous["active_minutes"]))
+            with localcontext() as context:
+                context.prec = moves._exact_precision(hours, prior_hours, minutes, prior_minutes)
+                require(minutes - prior_minutes <= (hours - prior_hours) * 60,
+                        "active-time increase exceeds the elapsed interval")
     if entry["active_minutes"] >= trial["minutes"]:
         reasons.append("allocated_minutes_reached")
     trial["evidence"].append(entry)

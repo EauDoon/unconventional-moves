@@ -46,7 +46,8 @@ def validate_trial(plan, rnd, move, saved, descendants):
     check(isinstance(saved["evidence"], list), "invalid evidence history")
     indexed = {}
     for entry in saved["evidence"]:
-        check(study.record_evidence(move, trial, entry, existing=indexed), "duplicate archived evidence")
+        check(study.record_evidence(move, trial, entry, existing=indexed, replay=True),
+              "duplicate archived evidence")
         indexed[entry["id"]] = entry
         events += 1
     stop = saved["stop"]
