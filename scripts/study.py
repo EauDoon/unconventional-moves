@@ -195,6 +195,23 @@ def start(rnd, plan, move, trial, args):
     trial["status"] = "active"
 
 
+def check_interval(previous, entry):
+    hours, minutes = Decimal(str(entry["elapsed_hours"])), Decimal(str(entry["active_minutes"]))
+    prior_hours = Decimal(str(previous["elapsed_hours"]))
+    prior_minutes = Decimal(str(previous["active_minutes"]))
+    with localcontext() as context:
+        context.prec = moves._exact_precision(hours, prior_hours, minutes, prior_minutes)
+        require(minutes - prior_minutes <= (hours - prior_hours) * 60,
+                "active-time increase exceeds the elapsed interval")
+
+
+def check_advance_intervals(trial):
+    # Recheck earlier observations for new decisions, never rewrite a historical review.
+    entries = trial["evidence"]
+    for index in range(1, len(entries)):
+        check_interval(entries[index - 1], entries[index])
+
+
 def record_evidence(move, trial, entry, *, existing=None, replay=False):
     fields(entry, "id observer source observed_value elapsed_hours active_minutes stop_triggered consent_confirmed notes",
            "evidence")
@@ -213,13 +230,7 @@ def record_evidence(move, trial, entry, *, existing=None, replay=False):
                 "cumulative hours and minutes cannot decrease")
         # Older archives allowed intervals that were only checked cumulatively.
         if not replay:
-            hours, minutes = Decimal(str(entry["elapsed_hours"])), Decimal(str(entry["active_minutes"]))
-            prior_hours = Decimal(str(previous["elapsed_hours"]))
-            prior_minutes = Decimal(str(previous["active_minutes"]))
-            with localcontext() as context:
-                context.prec = moves._exact_precision(hours, prior_hours, minutes, prior_minutes)
-                require(minutes - prior_minutes <= (hours - prior_hours) * 60,
-                        "active-time increase exceeds the elapsed interval")
+            check_interval(previous, entry)
     if entry["active_minutes"] >= trial["minutes"]:
         reasons.append("allocated_minutes_reached")
     trial["evidence"].append(entry)
@@ -299,6 +310,7 @@ def edit(state, args):
             require(args.decision == "retire", "an unstarted trial can only be retired")
         if args.decision == "advance":
             require_current(state, args.round)
+            check_advance_intervals(trial)
             result = result_for(trial, move)
             require(trial["stop"] is None and result["target_met"] and
                     result["measurements"] >= rnd["design"]["min_measurements"],
