@@ -11,6 +11,7 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Fixed
 
+- New review dispatches treat canonically equivalent Unicode spellings as the same reviewer label.
 - Reviewers combining source sheets or collecting dispatched returns can see trial timing conflicts before and after resolving claims.
 - Source stress and review plans show each trial's first timing conflict even when checked sources already support the result.
 - Source request receipts and return audits show the first conflicting time interval in each trial, including when a recovered measurement meets the threshold.
