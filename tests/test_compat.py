@@ -98,6 +98,37 @@ class ReconcileHistoryTests(unittest.TestCase):
                     self.assertEqual(self.left.read_bytes(), json.dumps(left, indent=2).replace("\n", "\r\n").encode())
                     self.assertEqual(self.right.read_bytes(), json.dumps(right, sort_keys=True).encode())
 
+    def test_reconcile_locates_interrupted_history_and_preserves_both_inputs(self):
+        full = (CORPUS / "record-checkpoints.json").read_bytes()
+        prefix = json.dumps(self.history[:1]).encode()
+        for side, broken, other in (("right", self.right, self.left), ("left", self.left, self.right)):
+            other.write_bytes(prefix)
+            for data, reason in ((None, "unavailable"), (b"\xff", "UTF-8"),
+                                 (b"[\n  {},\n", "invalid JSON at line 3, column 1"),
+                                 (b"null", "must be an array"),
+                                 (b'[{"notes":"private one","notes":"private two"}]', "duplicate key")):
+                with self.subTest(side=side, reason=reason):
+                    if data is None:
+                        broken.unlink(missing_ok=True)
+                    else:
+                        broken.write_bytes(data)
+                    result = run("reconcile-history", self.plan, self.left, self.right, "--save-history", self.saved)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f"{side} history", result.stderr)
+                    self.assertIn(reason, result.stderr)
+                    self.assertNotIn("private", result.stderr)
+                    self.assertNotIn(str(self.work), result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertFalse(self.saved.exists())
+                    self.assertEqual(other.read_bytes(), prefix)
+                    self.assertEqual(broken.read_bytes() if broken.exists() else None, data)
+            broken.write_bytes(full)
+            recovered = run("reconcile-history", self.plan, self.left, self.right, "--save-history", self.saved)
+            self.assertEqual(recovered.returncode, 0, recovered.stderr)
+            self.assertEqual(json.loads(recovered.stdout)[side]["first_stop_checkpoint"], 1)
+            self.assertEqual(self.saved.read_bytes(), full)
+            self.saved.unlink()
+
     def test_invalid_or_unbound_history_and_existing_output_are_refused(self):
         earlier_difference = {**self.history[0], "notes": "Another synthetic note."}
         for invalid in ([earlier_difference, {**self.history[1], "plan_sha256": "b" * 64}],
