@@ -11,6 +11,7 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Fixed
 
+- Source review joins and collections identify an invalid choice by its position in the saved file. Duplicate choices also identify the first occurrence.
 - Source review collection identifies the return and edit number to correct when an edit is invalid.
 
 - New review dispatches treat canonically equivalent Unicode spellings as the same reviewer label.
