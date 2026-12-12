@@ -85,6 +85,10 @@ Pass the completed `--choices` and `--choices-sha256` to the same collection.
 With unresolved choices, asking for `--joined-sheet` exits unsuccessfully
 and leaves the destination unused.
 
+If collection reports `right return, edit 2`, check the second item of the
+right return's `edits` list. Correct the item and rerun collection with the
+updated return digest. Keep the original dispatch and starting sheet.
+
 ### Recover a lost return template
 
 If you lose `issued.json` but retain the dispatch, the starting sheet and
