@@ -243,7 +243,7 @@ class DispatchTests(unittest.TestCase):
         out = self.case.root / "corrected.json"
         right = self.drafts["right"]
         edit = right["edits"][1]
-        for mistake, reason in (({}, "review reference"), ({"group": "C"}, "distinct group"),
+        for mistake, reason in (({}, "review reference"), ({"group": "C"}, "duplicates edit 1 (review)"),
                                 ({"before": None}, "before-value"),
                                 ({"field": "effort", "before": 1, "after": 0}, "additional review effort")):
             right["edits"][1] = {**edit, **mistake}
@@ -280,3 +280,28 @@ class DispatchTests(unittest.TestCase):
         self.collect("--joined-sheet", out, ok=False)
         self.drafts["left"] = original
         self.assertEqual(self.collect()["changes"], [])
+
+    def test_collection_distinguishes_duplicate_edits_from_bad_group_or_field(self):
+        self.change("right", "C", "checked", "Synthetic C")
+        edits = self.drafts["right"]["edits"]
+        edits.append({"group": "C", "field": "effort", "before": 1, "after": 7})
+        self.change("right", "D", "checked", "Synthetic D")
+        out = self.case.root / "corrected.json"
+        for bad, reason in ((edits[0], "duplicates edit 1 (review)"),
+                            (edits[1], "duplicates edit 2 (effort)"),
+                            ({**edits[0], "group": "ZZ"}, "group is not on the starting sheet"),
+                            ({**edits[0], "field": "status"}, "field must be effort or review")):
+            with self.subTest(reason=reason):
+                edits.append(bad)
+                error = self.collect("--joined-sheet", out, ok=False)
+                edits.pop()
+                self.assertIn("right return, edit 4", error)
+                self.assertIn(reason, error)
+                self.assertFalse(out.exists())
+                self.assertEqual(sha(self.case.db), self.db_sha)
+        receipt = self.collect("--joined-sheet", out)
+        self.assertEqual(sha(out), receipt["joined_sha256"])
+        rows = {row["group"]: row for row in json.loads(out.read_bytes())["entries"]}
+        self.assertEqual((rows["C"]["effort"], rows["C"]["reference"]), (7, "Synthetic C"))
+        self.assertEqual(rows["D"]["reference"], "Synthetic D")
+        self.assertEqual(sha(self.case.db), self.db_sha)
