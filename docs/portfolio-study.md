@@ -6,6 +6,29 @@ bounds fit. A study records which moves a person chose, what was reported
 during each trial, and why the next round differs. Nothing here starts an
 external activity.
 
+## When no combination fits
+
+Run `python scripts/moves.py portfolio examples/bounded-plan.json --rules examples/portfolio-rules.json`.
+To try a tighter deadline, copy the rules to a new file, set
+`max_finish_hours` to 60 and pass that file to `--rules`. The example
+moves can finish as late as hour 72. Adding active minutes alone cannot
+make any pair fit by hour 60.
+
+When `feasible_count` is zero, `time_tradeoffs` shows the smallest changes
+to the two limits that would let at least one combination fit. In this
+example, 12 more hours until the deadline and zero extra active minutes
+would suffice. Each row lists the extra hours, extra minutes and all
+matching combinations in `witnesses`. A row disappears if another option
+needs less of one increase and no more of the other. The original
+`budget_breakpoints` still holds the deadline fixed.
+
+An empty list means either something already fits or changing time limits
+alone cannot help. All other rules stay in force, including exposure,
+required moves and incompatibilities. The command never edits the limits or
+selects a move. Each finish bound covers one experiment's latest declared
+start plus duration. It does not account for shared calendars or scheduling
+conflicts.
+
 ## A complete synthetic round
 
 Run from a checkout or extracted package with Python 3.11 through 3.14. Use

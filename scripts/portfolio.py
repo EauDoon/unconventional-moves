@@ -94,12 +94,34 @@ def _alternative_diagnostics(feasible, move_ids, selected):
             "one_move_swaps": swaps, "selection_comparison": selection}
 
 
+def _time_tradeoffs(candidates, rules):
+    """Find minimal increases to the two time limits, keeping every other rule."""
+    witnesses = {}
+    for row in candidates:
+        hours = max(0, row["latest_individual_finish_hours"] - rules["max_finish_hours"])
+        minutes = max(0, row["active_minutes_ceiling"] - rules["max_minutes"])
+        witnesses.setdefault((hours, minutes), []).append(row["ids"])
+
+    # In deadline order, keep a change only if it saves more active time
+    # than every earlier option. Equal changes share all their witnesses.
+    tradeoffs = []
+    best_minutes = None
+    for hours, minutes in sorted(witnesses):
+        if best_minutes is None or minutes < best_minutes:
+            tradeoffs.append({"additional_finish_hours_needed": hours,
+                              "additional_minutes_needed": minutes,
+                              "witnesses": witnesses[hours, minutes]})
+            best_minutes = minutes
+    return tradeoffs
+
+
 def analyze_portfolio(plan, raw_rules):
     if plan.get("contract_version") != "unconventional-moves/v0.2":
         raise ValueError("portfolio requires a v0.2 plan with declared experiment bounds")
     moves = sorted(plan["moves"], key=lambda m:m["id"])
     rules = _rules(raw_rules, {m["id"] for m in moves})
     feasible, nonbudget_candidates, exclusions, sole_blockers = [], [], Counter(), Counter()
+    time_candidates = []
     for count in range(1,len(moves)+1):
         for subset in combinations(moves, count):
             ids = [m["id"] for m in subset]
@@ -113,12 +135,13 @@ def analyze_portfolio(plan, raw_rules):
             if not set(rules["required"]) <= set(ids): flags.append("required_missing")
             if set(rules["excluded"]) & set(ids): flags.append("excluded_present")
             if any(a in ids and b in ids for a,b in rules["incompatible"]): flags.append("incompatible_pair")
-            if horizon > rules["max_finish_hours"]: flags.append("individual_finish_bound")
             if rules["exposure"] == "self_only" and any(e["exposure"] != "self_only" for e in exp):
                 flags.append("participant_exposure")
             row = {"ids":ids, "move_count":count, "distinct_mechanisms":breadth,
                    "active_minutes_ceiling":effort, "latest_individual_finish_hours":horizon,
                    "includes_selected":plan["selected_move_id"] in ids}
+            if not flags: time_candidates.append(row)
+            if horizon > rules["max_finish_hours"]: flags.append("individual_finish_bound")
             if not flags: nonbudget_candidates.append(row)
             if effort > rules["max_minutes"]: flags.append("effort_budget")
             if len(flags) == 1:
@@ -143,6 +166,7 @@ def analyze_portfolio(plan, raw_rules):
     return {"format":"unconventional-moves.portfolio/v1", "rules":rules,
             "examined":2**len(moves)-1,"feasible_count":len(feasible),
             "feasible":feasible,"frontier":frontier,"budget_breakpoints":breakpoints,
+            "time_tradeoffs": [] if feasible else _time_tradeoffs(time_candidates, rules),
             "exclusion_counts":dict(sorted(exclusions.items())),
             "sole_blocker_counts": dict(sorted(sole_blockers.items())),
             **_alternative_diagnostics(feasible, [m["id"] for m in moves], plan["selected_move_id"]),

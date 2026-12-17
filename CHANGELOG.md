@@ -39,6 +39,10 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- When no combination fits, `portfolio` shows the smallest increases in
+  deadline hours and active minutes that would let a set fit, with all
+  matching move IDs. Every other rule stays fixed.
+
 - Source review joins and collections can preview partially completed choices and resume them after restore. A joined sheet still requires every conflict to be resolved.
 - `source-review-templates` recovers blank return templates from a retained study dispatch, so coordinators can keep completed reviews.
 

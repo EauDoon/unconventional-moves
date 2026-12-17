@@ -16,6 +16,49 @@ class PortfolioTests(unittest.TestCase):
     def setUp(self):
         self.plan = read_plan(PLAN)
 
+    def test_cli_shows_minimal_time_changes_without_changing_feasibility(self):
+        for move, finish in zip(self.plan["moves"], (36, 36, 48, 72, 60)):
+            move["experiment"].update(start_within_hours=finish - 36, duration_hours=36)
+        rules = {"min_moves": 2, "max_moves": 2, "min_mechanisms": 2,
+                 "required": ["move-01"], "max_minutes": 25, "max_finish_hours": 36}
+        with tempfile.TemporaryDirectory() as d:
+            plan, limits = Path(d, "plan.json"), Path(d, "rules.json")
+            plan.write_text(json.dumps(self.plan), encoding="utf-8")
+            limits.write_text(json.dumps(rules), encoding="utf-8")
+            report = json.loads(subprocess.check_output([
+                sys.executable, str(ROOT / "scripts/moves.py"), "portfolio",
+                str(plan), "--rules", str(limits)]))
+            self.assertEqual(json.loads(plan.read_text(encoding="utf-8")), self.plan)
+            self.assertEqual(json.loads(limits.read_text(encoding="utf-8")), rules)
+
+        self.assertEqual(report["feasible_count"], 0)
+        self.assertEqual(report["budget_breakpoints"][0]["additional_minutes_needed"], 35)
+        # The cheap fourth move needs 36 extra hours. The fifth needs only 24
+        # and also fits the original minute budget.
+        self.assertEqual(report["time_tradeoffs"], [
+            {"additional_finish_hours_needed": 0, "additional_minutes_needed": 35,
+             "witnesses": [["move-01", "move-02"]]},
+            {"additional_finish_hours_needed": 12, "additional_minutes_needed": 20,
+             "witnesses": [["move-01", "move-03"]]},
+            {"additional_finish_hours_needed": 24, "additional_minutes_needed": 0,
+             "witnesses": [["move-01", "move-05"]]},
+        ])
+        rules["max_finish_hours"] = 60
+        exact = analyze_portfolio(self.plan, rules)
+        self.assertEqual(exact["feasible_count"], 1)
+        self.assertEqual(exact["time_tradeoffs"], [])
+
+    def test_time_tradeoffs_keep_ties_and_respect_non_time_rules(self):
+        rules = {"max_minutes": 5, "max_finish_hours": 71}
+        self.assertEqual(analyze_portfolio(self.plan, rules)["time_tradeoffs"], [
+            {"additional_finish_hours_needed": 1, "additional_minutes_needed": 0,
+             "witnesses": [["move-04"], ["move-05"]]},
+        ])
+        self.plan["moves"][3]["experiment"]["exposure"] = "consenting_participants"
+        rules.update(required=["move-01"], excluded=["move-02", "move-03"],
+                     incompatible=[["move-01", "move-05"]], min_mechanisms=2)
+        self.assertEqual(analyze_portfolio(self.plan, rules)["time_tradeoffs"], [])
+
     def test_enumeration_budget_frontier_and_witness_ties(self):
         r = analyze_portfolio(self.plan, {"max_minutes": 7})
         self.assertEqual(r["examined"],31)
