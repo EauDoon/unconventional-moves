@@ -51,13 +51,16 @@ def template_receipt(document, digest):
             "return_templates": templates}
 
 
-def apply_edit(edit, base, entries, seen):
+def apply_edit(edit, base, entries, seen, number):
     study.fields(edit, "group field before after", "source review edit")
     group = study.label(edit["group"], "group")
     field = study.label(edit["field"], "field")
-    study.require(group in base and field in ("effort", "review") and (group, field) not in seen,
-                  "each edit must name a distinct group and field from the starting sheet")
-    seen.add((group, field))
+    study.require(group in base, "group is not on the starting sheet")
+    study.require(field in ("effort", "review"), "field must be effort or review")
+    key = (group, field)
+    if key in seen:
+        raise ValueError(f"duplicates edit {seen[key]} ({field})")
+    seen[key] = number
     row = base[group]
     before = row["effort"] if field == "effort" else {"status": row["status"], "reference": row["reference"]}
     study.require(moves.canonical_json(before) == moves.canonical_json(edit["before"]),
@@ -81,10 +84,10 @@ def returned_entries(document, dispatch_sha, slot, reviewer, base, validate_valu
     edits = document["edits"]
     study.require(isinstance(edits, list) and len(edits) <= 2 * len(base), "invalid source review edit list")
     entries = {name: dict(row) for name, row in base.items()}
-    seen = set()
+    seen = {}
     for number, edit in enumerate(edits, start=1):
         try:
-            validate_values(apply_edit(edit, base, entries, seen))
+            validate_values(apply_edit(edit, base, entries, seen, number))
         except ValueError as exc:
             raise ValueError(f"edit {number}: {exc}") from exc
     return list(entries.values())
