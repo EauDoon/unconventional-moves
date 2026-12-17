@@ -79,7 +79,13 @@ A return with no changes uses an empty `edits` list. An estimate edit uses
 `field` equal to `effort` with an integer before and after. A review edit
 always carries the status and reference together. The expected value must
 match the original sheet, and each group and field can appear once per
-return. If readers changed the same field differently, inspect the preview's
+return. If the collector reports a duplicate, compare the two numbered
+edits in that return and keep one value for the indicated field. You can
+still change both effort and review for the same group. For an unknown
+group, copy the group name from the starting sheet. Use `review` for a
+status and reference pair. Record a new digest after correcting the return.
+
+If readers changed the same field differently, inspect the preview's
 `choices_template` and follow the [documented choice procedure](join-source-reviews.md).
 Pass the completed `--choices` and `--choices-sha256` to the same collection.
 With unresolved choices, asking for `--joined-sheet` exits unsuccessfully
