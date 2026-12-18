@@ -137,6 +137,41 @@ class StudyTests(unittest.TestCase):
         self.checkpoint(id="tie", elapsed_hours=0.3, active_minutes=8)
         self.review()
 
+    def test_capacity_separates_slots_from_time_commitments(self):
+        self.setup_round()
+        self.allocate()
+        self.allocate("move-02", 20)
+        self.start()
+        self.checkpoint(active_minutes=12.25)
+        stopped = self.cli("compare", "first")
+        self.assertEqual(stopped["capacity"], {
+            "max_active": 1, "occupied_by": ["move-01"], "pending_rollback": ["move-01"],
+            "free_slots": 0, "committed_minutes": "32.25", "remaining_minutes": "-2.25",
+            "blockers": ["active_limit", "round_budget"]})
+        self.assertIn("active-trial limit", self.start("move-02", ok=False))
+        self.assertEqual(self.cli("compare", "first"), stopped)
+        self.cli("rollback", "first", "move-01", "--by", "owner", "--action", "removed aid", "--reference", "card")
+        rolled = self.cli("compare", "first")["capacity"]
+        self.assertEqual((rolled["free_slots"], rolled["pending_rollback"], rolled["blockers"]),
+                         (1, [], ["round_budget"]))
+        self.assertIn("overrun", self.start("move-02", ok=False))
+        self.review("move-02", "retire")
+        after = self.cli("dossier")["comparisons"]["first"]["capacity"]
+        self.assertEqual((after["committed_minutes"], after["remaining_minutes"], after["blockers"]),
+                         ("12.25", "17.75", []))
+
+    def test_fully_reserved_round_can_start_and_hold_unused_minutes(self):
+        self.setup_round(max_minutes=10)
+        self.allocate(minutes=10)
+        capacity = self.cli("compare", "first")["capacity"]
+        self.assertEqual((capacity["remaining_minutes"], capacity["blockers"]), ("0", []))
+        self.start()
+        self.checkpoint(active_minutes=1)
+        active = self.cli("compare", "first")["capacity"]
+        self.assertEqual((active["committed_minutes"], active["pending_rollback"]), ("10", []))
+        self.review()
+        self.assertEqual(self.cli("compare", "first")["capacity"]["remaining_minutes"], "9")
+
     def test_overspend_is_preserved_and_requires_rollback_before_review_or_reallocation(self):
         self.setup_round(max_minutes=20)
         self.allocate()
