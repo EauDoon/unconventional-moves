@@ -864,6 +864,10 @@ def render_debrief(plan: dict, observations: object) -> str:
     lines.extend(["", "## Declared bounds and rollback", ""])
     for key, value in limits["bounds"].items():
         lines.extend(["- " + key.replace("_", " ") + ": " + markdown_text(json.dumps(value, sort_keys=True))])
+    overlap = limits["time_overlap"]
+    lines.extend(["", f"At most {overlap['within_both_minutes']} unused active minutes fit within both limits. "
+                  f"{overlap['outside_window_minutes']} fall outside the remaining window. "
+                  "All recorded stops still apply."])
     lines.extend(["", "Rollback: " + markdown_text(move["experiment"]["rollback"]), "",
                   "## Declared sources", "", "No source was opened or verified.", ""])
     for source in plan["sources"]:
@@ -936,7 +940,14 @@ def review_limits(plan: dict, observations: object) -> dict:
         bounds[reported] = {"declared_limit": experiment[declared], "reported": latest[reported],
                             "remaining": remaining, "overrun": overrun,
                             "limit_reached": consumed >= maximum}
+    hours = Decimal(bounds["elapsed_hours"]["remaining"])
+    minutes = Decimal(bounds["active_minutes"]["remaining"])
+    with localcontext() as context:
+        context.prec = _exact_precision(hours, minutes, Decimal(60))
+        within = min(minutes, hours * 60)
+        overlap = {"within_both_minutes": str(within), "outside_window_minutes": str(minutes - within)}
     return {"plan_sha256": timeline["plan_sha256"], "move_id": timeline["move_id"], "bounds": bounds,
+            "time_overlap": overlap,
             "decision": timeline["decision"], "reasons": timeline["reasons"],
             "first_stop_checkpoint": timeline["first_stop_checkpoint"],
             "limitation": "Unused declared bounds are not permission to continue. Earlier stops, actual consent, and human authority still control."}
