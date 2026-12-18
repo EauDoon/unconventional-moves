@@ -115,6 +115,22 @@ def _time_tradeoffs(candidates, rules):
     return tradeoffs
 
 
+def _non_time_conflicts(violations):
+    """Return minimal groups of rule fields that rule out every nonempty subset."""
+    if not all(violations):
+        return []  # At least one subset meets every non-time constraint.
+    # At most seven fields, regardless of the number of pairs or move IDs.
+    fields = sorted(set().union(*violations))
+    conflicts = []
+    for size in range(1, len(fields) + 1):
+        for group in combinations(fields, size):
+            if any(set(found).issubset(group) for found in conflicts):
+                continue
+            if all(not failed.isdisjoint(group) for failed in violations):
+                conflicts.append(list(group))
+    return conflicts
+
+
 def analyze_portfolio(plan, raw_rules):
     if plan.get("contract_version") != "unconventional-moves/v0.2":
         raise ValueError("portfolio requires a v0.2 plan with declared experiment bounds")
@@ -122,6 +138,7 @@ def analyze_portfolio(plan, raw_rules):
     rules = _rules(raw_rules, {m["id"] for m in moves})
     feasible, nonbudget_candidates, exclusions, sole_blockers = [], [], Counter(), Counter()
     time_candidates = []
+    violations = []
     for count in range(1,len(moves)+1):
         for subset in combinations(moves, count):
             ids = [m["id"] for m in subset]
@@ -129,14 +146,18 @@ def analyze_portfolio(plan, raw_rules):
             effort = sum(e["max_minutes"] for e in exp)
             breadth = len({normalized(m["mechanism"]) for m in subset})
             horizon = max(e["start_within_hours"]+e["duration_hours"] for e in exp)
-            flags = []
-            if not rules["min_moves"] <= count <= rules["max_moves"]: flags.append("move_count")
-            if breadth < rules["min_mechanisms"]: flags.append("mechanism_floor")
-            if not set(rules["required"]) <= set(ids): flags.append("required_missing")
-            if set(rules["excluded"]) & set(ids): flags.append("excluded_present")
-            if any(a in ids and b in ids for a,b in rules["incompatible"]): flags.append("incompatible_pair")
+            failed = {}
+            if count < rules["min_moves"]: failed["min_moves"] = "move_count"
+            if count > rules["max_moves"]: failed["max_moves"] = "move_count"
+            if breadth < rules["min_mechanisms"]: failed["min_mechanisms"] = "mechanism_floor"
+            if not set(rules["required"]) <= set(ids): failed["required"] = "required_missing"
+            if set(rules["excluded"]) & set(ids): failed["excluded"] = "excluded_present"
+            if any(a in ids and b in ids for a,b in rules["incompatible"]):
+                failed["incompatible"] = "incompatible_pair"
             if rules["exposure"] == "self_only" and any(e["exposure"] != "self_only" for e in exp):
-                flags.append("participant_exposure")
+                failed["exposure"] = "participant_exposure"
+            violations.append(set(failed))
+            flags = list(failed.values())
             row = {"ids":ids, "move_count":count, "distinct_mechanisms":breadth,
                    "active_minutes_ceiling":effort, "latest_individual_finish_hours":horizon,
                    "includes_selected":plan["selected_move_id"] in ids}
@@ -167,6 +188,7 @@ def analyze_portfolio(plan, raw_rules):
             "examined":2**len(moves)-1,"feasible_count":len(feasible),
             "feasible":feasible,"frontier":frontier,"budget_breakpoints":breakpoints,
             "time_tradeoffs": [] if feasible else _time_tradeoffs(time_candidates, rules),
+            "non_time_conflicts": _non_time_conflicts(violations),
             "exclusion_counts":dict(sorted(exclusions.items())),
             "sole_blocker_counts": dict(sorted(sole_blockers.items())),
             **_alternative_diagnostics(feasible, [m["id"] for m in moves], plan["selected_move_id"]),
