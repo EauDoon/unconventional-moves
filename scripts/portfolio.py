@@ -90,6 +90,7 @@ def _alternative_diagnostics(feasible, move_ids, selected):
                            "witnesses": [r["ids"] for r in candidates if r["active_minutes_ceiling"] == cost]}
         selection.append(item)
     return {"participation": participation, "pair_coexistence": pair_counts,
+            "minimal_blocking_losses": _minimal_hitting_sets(memberships),
             "mandatory_among_feasible": mandatory, "inclusion_minimal_sets": minimal,
             "one_move_swaps": swaps, "selection_comparison": selection}
 
@@ -115,18 +116,17 @@ def _time_tradeoffs(candidates, rules):
     return tradeoffs
 
 
-def _non_time_conflicts(violations):
-    """Return minimal groups of rule fields that rule out every nonempty subset."""
-    if not all(violations):
-        return []  # At least one subset meets every non-time constraint.
-    # At most seven fields, regardless of the number of pairs or move IDs.
-    fields = sorted(set().union(*violations))
+def _minimal_hitting_sets(groups):
+    """Smallest by inclusion, touching every group. At most seven moves or rule fields."""
+    if not groups or not all(groups):
+        return []
+    fields = sorted(set().union(*groups))
     conflicts = []
     for size in range(1, len(fields) + 1):
         for group in combinations(fields, size):
             if any(set(found).issubset(group) for found in conflicts):
                 continue
-            if all(not failed.isdisjoint(group) for failed in violations):
+            if all(not members.isdisjoint(group) for members in groups):
                 conflicts.append(list(group))
     return conflicts
 
@@ -188,7 +188,7 @@ def analyze_portfolio(plan, raw_rules):
             "examined":2**len(moves)-1,"feasible_count":len(feasible),
             "feasible":feasible,"frontier":frontier,"budget_breakpoints":breakpoints,
             "time_tradeoffs": [] if feasible else _time_tradeoffs(time_candidates, rules),
-            "non_time_conflicts": _non_time_conflicts(violations),
+            "non_time_conflicts": _minimal_hitting_sets(violations),
             "exclusion_counts":dict(sorted(exclusions.items())),
             "sole_blocker_counts": dict(sorted(sole_blockers.items())),
             **_alternative_diagnostics(feasible, [m["id"] for m in moves], plan["selected_move_id"]),
