@@ -293,6 +293,22 @@ class CheckpointReviewTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 moves.screen_moves(self.plan, 20, "self_only", start, duration)
 
+    def test_unused_time_that_fits_inside_the_remaining_window(self):
+        for elapsed, within, outside in ((47.9, 6, 6), (47.8, 12, 0), (48, 0, 12), (49, 0, 12)):
+            rows = [{**self.first, "stop_triggered": True}, {**self.second, "elapsed_hours": elapsed}]
+            result = moves.review_limits(self.plan, rows)
+            self.assertEqual(result["bounds"]["active_minutes"]["remaining"], "12")
+            self.assertEqual(result["decision"], "stop_and_review")
+            self.assertEqual(Decimal(result["time_overlap"]["within_both_minutes"]), within)
+            self.assertEqual(Decimal(result["time_overlap"]["outside_window_minutes"]), outside)
+            self.assertIn("within both", moves.render_debrief(self.plan, rows))
+        # Subtraction must retain even a tiny amount of consumed effort.
+        row = {**self.first, "elapsed_hours": 47.9, "active_minutes": 1e-300}
+        overlap = moves.review_limits(self.plan, [row])["time_overlap"]
+        with localcontext() as context:
+            context.prec = 400
+            self.assertEqual(Decimal(overlap["outside_window_minutes"]), Decimal(14) - Decimal("1e-300"))
+
     def test_remaining_bounds_preserve_stops_and_measure_overruns(self):
         first = {**self.first, "stop_triggered": True}
         result = moves.review_limits(self.plan, [first, self.second])
