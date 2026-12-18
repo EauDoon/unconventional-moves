@@ -103,6 +103,35 @@ class PortfolioTests(unittest.TestCase):
         self.assertFalse(empty["one_move_swaps"])
         self.assertFalse(empty["selection_comparison"])
 
+    def test_cli_explains_independent_non_time_conflicts(self):
+        rules = {"max_minutes": 120, "required": ["move-01", "move-02", "move-03"],
+                 "incompatible": [["move-01", "move-02"]], "max_moves": 2}
+        with tempfile.TemporaryDirectory() as d:
+            limits = Path(d, "rules.json")
+            limits.write_text(json.dumps(rules), encoding="utf-8")
+            report = json.loads(subprocess.check_output([
+                sys.executable, str(ROOT / "scripts/moves.py"), "portfolio",
+                str(PLAN), "--rules", str(limits)]))
+            self.assertEqual(json.loads(limits.read_text(encoding="utf-8")), rules)
+        self.assertEqual(report["non_time_conflicts"], [
+            ["incompatible", "required"], ["max_moves", "required"]])
+        self.assertEqual(report["time_tradeoffs"], [])
+        self.assertEqual(report["feasible_count"], 0)
+
+    def test_conflicts_preserve_exposure_and_distinguish_both_count_bounds(self):
+        self.plan["moves"][0]["experiment"]["exposure"] = "consenting_participants"
+        rules = {"max_minutes": 0, "required": ["move-01"], "min_mechanisms": 3,
+                 "max_moves": 2, "excluded": ["move-03", "move-04", "move-05"],
+                 "min_moves": 2}
+        # Only moves 1 and 2 are allowed by excluded. The first needs participants.
+        self.assertEqual(analyze_portfolio(self.plan, rules)["non_time_conflicts"], [
+            ["excluded", "min_mechanisms"], ["exposure", "required"],
+            ["max_moves", "min_mechanisms"], ["excluded", "exposure", "min_moves"]])
+        for minutes in (0, 100):
+            report = analyze_portfolio(self.plan, {"max_minutes": minutes})
+            self.assertEqual(report["non_time_conflicts"], [])
+            self.assertEqual(bool(report["time_tradeoffs"]), minutes == 0)
+
     def test_fail_closed_rules(self):
         for rule in ({"max_minutes":True},{"foo":3},{"max_minutes":1,"excluded":["missing"]},
                      {"max_minutes":1,"incompatible":[["move-01","move-01"]]},
