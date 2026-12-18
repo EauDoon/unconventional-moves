@@ -39,6 +39,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Limits and debriefs distinguish unused active minutes that fit before the deadline from those that cannot.
+
 - Portfolio reports identify joint losses of moves that would eliminate all feasible alternatives.
 
 - Study comparisons and dossiers show occupied slots, pending rollbacks
