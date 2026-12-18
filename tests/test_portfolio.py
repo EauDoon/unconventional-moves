@@ -103,6 +103,18 @@ class PortfolioTests(unittest.TestCase):
         self.assertFalse(empty["one_move_swaps"])
         self.assertFalse(empty["selection_comparison"])
 
+    def test_cli_reports_joint_losses_that_eliminate_every_fallback(self):
+        args = [sys.executable, str(ROOT / "scripts/moves.py"), "portfolio", str(PLAN),
+                "--rules", str(ROOT / "examples/portfolio-rules.json")]
+        report = json.loads(subprocess.check_output(args))
+        self.assertEqual(report["minimal_blocking_losses"], [["move-01"], ["move-04", "move-05"]])
+        self.assertEqual(report["feasible_count"], 3)
+        # Every pair from three moves fits. Losing any two leaves no pair.
+        rules = {"min_moves": 2, "max_moves": 2, "max_minutes": 100, "excluded": ["move-02", "move-03"]}
+        self.assertEqual(analyze_portfolio(self.plan, rules)["minimal_blocking_losses"],
+                         [["move-01", "move-04"], ["move-01", "move-05"], ["move-04", "move-05"]])
+        self.assertEqual(analyze_portfolio(self.plan, {"max_minutes": 0})["minimal_blocking_losses"], [])
+
     def test_cli_explains_independent_non_time_conflicts(self):
         rules = {"max_minutes": 120, "required": ["move-01", "move-02", "move-03"],
                  "incompatible": [["move-01", "move-02"]], "max_moves": 2}
