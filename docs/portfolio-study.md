@@ -41,6 +41,26 @@ exposure limit. They describe contradictions, not permission to relax any
 rule. An empty list means some combination meets the non-time constraints.
 Check `feasible_count` to see whether it meets both time limits too.
 
+## Why a second trial may be blocked
+
+Read `capacity` in `study DATABASE compare ROUND` or the dossier comparison.
+`occupied_by` includes stopped trials until their rollback is recorded.
+`pending_rollback` lists those trials. `free_slots` counts unused active
+slots, independently of the time budget.
+
+For example, reserve 10 and 20 minutes in a 30-minute round with one slot.
+If the first trial reports 12.25 minutes, it stops. `committed_minutes` is
+32.25 because the other trial still holds its 20 minutes. Both
+`active_limit` and `round_budget` appear in `blockers`. Rollback frees the
+slot but leaves `remaining_minutes` at -2.25. A trial that has rolled back
+or been reviewed only counts its recorded time. For allocated, active and
+stopped trials the larger of reserved and recorded minutes counts.
+
+Minute balances are exact decimal strings. Zero remaining can still
+accommodate an already reserved trial. These checks cover capacity only.
+Pending corrections, start windows, consent and other requirements still
+apply. Reading the report never changes an allocation.
+
 ## A complete synthetic round
 
 Run from a checkout or extracted package with Python 3.11 through 3.14. Use

@@ -39,6 +39,9 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Study comparisons and dossiers show occupied slots, pending rollbacks
+  and exact time commitments, including multiple simultaneous capacity blocks.
+
 - Portfolio reports identify each minimal group of conflicting rules when
   increasing the time budget and deadline cannot produce a feasible set.
 
