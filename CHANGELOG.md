@@ -39,6 +39,9 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Portfolio reports identify each minimal group of conflicting rules when
+  increasing the time budget and deadline cannot produce a feasible set.
+
 - When no combination fits, `portfolio` shows the smallest increases in
   deadline hours and active minutes that would let a set fit, with all
   matching move IDs. Every other rule stays fixed.

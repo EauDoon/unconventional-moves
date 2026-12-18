@@ -29,6 +29,18 @@ selects a move. Each finish bound covers one experiment's latest declared
 start plus duration. It does not account for shared calendars or scheduling
 conflicts.
 
+If no amount of time would help, read `non_time_conflicts`. Each group of
+rule names rules out every nonempty combination even on its own. No smaller
+part of that group does. For example, requiring moves 01, 02 and 03 while
+allowing at most two moves gives `["max_moves", "required"]`. If 01 and 02
+are also incompatible, the report separately lists `["incompatible", "required"]`.
+Increasing the maximum alone would leave that second conflict in place.
+
+Groups refer to whole fields in `rules`, including the default self-only
+exposure limit. They describe contradictions, not permission to relax any
+rule. An empty list means some combination meets the non-time constraints.
+Check `feasible_count` to see whether it meets both time limits too.
+
 ## A complete synthetic round
 
 Run from a checkout or extracted package with Python 3.11 through 3.14. Use
