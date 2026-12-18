@@ -41,6 +41,18 @@ exposure limit. They describe contradictions, not permission to relax any
 rule. An empty list means some combination meets the non-time constraints.
 Check `feasible_count` to see whether it meets both time limits too.
 
+## Which losses would leave no fallback?
+
+With the original example rules, three combinations fit. All require move 01.
+They also need at least one of moves 04 and 05. Losing either alone still
+leaves an alternative, but losing both leaves none.
+
+Read `minimal_blocking_losses` for all such groups, including single moves.
+Each group touches every feasible combination. Removing any one ID from
+the group leaves a combination that avoids the remaining losses. An empty
+list means there were no feasible combinations to begin with. The rules
+and selection stay unchanged. These are planning scenarios only.
+
 ## Why a second trial may be blocked
 
 Read `capacity` in `study DATABASE compare ROUND` or the dossier comparison.

@@ -39,6 +39,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Portfolio reports identify joint losses of moves that would eliminate all feasible alternatives.
+
 - Study comparisons and dossiers show occupied slots, pending rollbacks
   and exact time commitments, including multiple simultaneous capacity blocks.
 
