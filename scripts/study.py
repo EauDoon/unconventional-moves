@@ -167,18 +167,37 @@ def require_current(state, key):
             "adjudicate pending evidence corrections before advancing this round")
 
 
+def round_capacity(rnd):
+    """Use the same reservations and occupancy for reports and the start gate."""
+    occupied, pending, committed = [], [], []
+    for move_id, trial in sorted(rnd["trials"].items()):
+        status = trial["status"]
+        if status in ("active", "stopped"):
+            occupied.append(move_id)
+        if status == "stopped":
+            pending.append(move_id)
+        actual = trial["evidence"][-1]["active_minutes"] if trial["evidence"] else 0
+        if status in ("active", "stopped", "allocated"):
+            actual = max(actual, trial["minutes"])
+        committed.append(actual)
+    total = exact_minutes(committed)
+    remaining = exact_minutes([rnd["design"]["max_minutes"], total.copy_negate()])
+    limit = rnd["design"]["max_active"]
+    blockers = []
+    if len(occupied) >= limit:
+        blockers.append("active_limit")
+    if remaining < 0:
+        blockers.append("round_budget")
+    return {"max_active": limit, "occupied_by": occupied, "pending_rollback": pending,
+            "free_slots": limit - len(occupied), "committed_minutes": format(total, "f"),
+            "remaining_minutes": format(remaining, "f"), "blockers": blockers}
+
+
 def start(rnd, plan, move, trial, args):
     require(trial["status"] == "allocated", "only an allocated trial can start")
-    # A stopped trial still occupies capacity until its rollback is recorded.
-    occupied = sum(t["status"] in ("active", "stopped") for t in rnd["trials"].values())
-    require(occupied < rnd["design"]["max_active"], "round active-trial limit reached")
-    committed = []
-    for other in rnd["trials"].values():
-        actual = other["evidence"][-1]["active_minutes"] if other["evidence"] else 0
-        if other["status"] in ("active", "stopped", "allocated"):
-            actual = max(actual, other["minutes"])
-        committed.append(actual)
-    require(exact_minutes(committed) <= rnd["design"]["max_minutes"], "recorded overrun leaves insufficient budget")
+    blockers = round_capacity(rnd)["blockers"]
+    require("active_limit" not in blockers, "round active-trial limit reached")
+    require("round_budget" not in blockers, "recorded overrun leaves insufficient budget")
     owner = label(args.owner, "trial owner")
     if move["experiment"]["exposure"] == "consenting_participants":
         label(args.consent, "participant consent reference")
@@ -281,6 +300,7 @@ def compare(state, key):
     total = exact_minutes(r["minutes_used"] for r in rows)
     return {"question": rnd["design"]["question"], "method": rnd["design"]["method"],
             "min_measurements": rnd["design"]["min_measurements"], "trials": rows, "pairs": pairs,
+            "capacity": round_capacity(rnd),
             "round_budget": rnd["design"]["max_minutes"], "minutes_used": int(total) if total == int(total) else float(total),
             "minutes_used_exact": format(total, "f"), "pending_adjudications": study_corrections.pending_reviews(state, key),
             "limitation": LIMITATION}
