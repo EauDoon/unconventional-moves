@@ -39,6 +39,10 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- The Markdown debrief shows whether each checkpoint met, missed or lacked a
+  target reading. It separates newly triggered stops from all stops in effect
+  so a later success cannot obscure why the experiment stopped.
+
 - Source calendars group earlier review deadlines by the single publisher whose loss would cause them.
 
 - Portfolio drafts report each failed limit, missing or excluded move, incompatible pair and exposure conflict even when no alternative fits.

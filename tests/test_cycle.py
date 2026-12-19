@@ -118,6 +118,31 @@ class CheckpointReviewTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             moves.evaluate_outcome(self.plan, {**observation, "active_minutes": 1.800001})
 
+    def test_debrief_locates_new_stops_and_keeps_prior_stops_after_target(self):
+        rows = [{**self.first, "observed_value": None, "stop_triggered": True},
+                self.second,
+                {**self.second, "elapsed_hours": 48, "active_minutes": 20, "observed_value": 0}]
+        rendered = moves.render_debrief(self.plan, rows)
+        _, first, second, third = rendered.split("## Checkpoint ")
+        self.assertIn("Target status: unmeasured", first)
+        self.assertIn("New stop reasons: declared stop condition triggered", first)
+        self.assertNotIn("active time limit reached", first)
+        self.assertIn("Target status: met", second)
+        self.assertIn("New stop reasons: none", second)
+        self.assertIn("Stops in effect: declared stop condition triggered", second)
+        self.assertIn("Target status: missed", third)
+        self.assertIn("New stop reasons: active time limit reached, experiment window ended", third)
+        self.assertIn("Stops in effect: active time limit reached, declared stop condition triggered, experiment window ended", third)
+
+    def test_debrief_does_not_backdate_or_repeat_a_stop(self):
+        stop = {**self.second, "stop_triggered": True}
+        rows = [self.first, stop, {**stop, "elapsed_hours": 1}]
+        _, first, second, third = moves.render_debrief(self.plan, rows).split("## Checkpoint ")
+        self.assertIn("Stops in effect: none", first)
+        self.assertIn("New stop reasons: declared stop condition triggered", second)
+        self.assertIn("New stop reasons: none", third)
+        self.assertIn("Stops in effect: declared stop condition triggered", third)
+
     def test_debrief_includes_evidence_and_escapes_authored_markup(self):
         first = {**self.first, "stop_triggered": True, "notes": '<script>synthetic</script> [link](https://example.org)'}
         rendered = moves.render_debrief(self.plan, [first, self.second])
