@@ -978,11 +978,26 @@ def reconcile_history(plan: dict, left: list, right: list) -> dict:
                 "observations_after_stop": timeline["observations_after_stop"] if timeline else False}
 
     left_summary, right_summary = summarize(left, "left"), summarize(right, "right")
+    # The handoff digest distinguishes 1 from 1.0 and includes authored notes.
+    def changed_fields(a, b):
+        return sorted(key for key in a if not _same_json(a[key], b[key]))
+
+    # Both timelines have strictly increasing times. Align equal hours for
+    # diagnosis only, never to join histories or change the prefix rule.
+    left_at = {row["elapsed_hours"]: i for i, row in enumerate(left, 1)}
+    right_at = {row["elapsed_hours"]: i for i, row in enumerate(right, 1)}
+    elapsed_differences = []
+    for hour in sorted(left_at.keys() | right_at.keys()):
+        a, b = left_at.get(hour), right_at.get(hour)
+        fields = changed_fields(left[a-1], right[b-1]) if a and b else []
+        if fields or a is None or b is None:
+            elapsed_differences.append({"elapsed_hours": hour, "left_checkpoint": a,
+                                        "right_checkpoint": b, "fields": fields})
+
     common = 0
     difference = None
     for left_record, right_record in zip(left, right):
-        # The handoff digest distinguishes 1 from 1.0 and includes authored notes.
-        fields = sorted(key for key in left_record if not _same_json(left_record[key], right_record[key]))
+        fields = changed_fields(left_record, right_record)
         if fields:
             difference = {"checkpoint": common + 1, "fields": fields}
             break
@@ -997,7 +1012,7 @@ def reconcile_history(plan: dict, left: list, right: list) -> dict:
         relationship = "right_extends_left"
     return {"plan_sha256": plan_digest(plan), "move_id": move["id"],
             "relationship": relationship, "common_checkpoints": common, "first_difference": difference,
-            "left": left_summary, "right": right_summary}
+            "elapsed_differences": elapsed_differences, "left": left_summary, "right": right_summary}
 
 
 def append_checkpoint(plan: dict, observation: object, history: object) -> list:
