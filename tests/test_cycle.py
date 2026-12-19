@@ -216,6 +216,37 @@ class CheckpointReviewTests(unittest.TestCase):
             {"supports": "practice", "sources": [4, 5], "within_at_start": [4], "within_at_end": [4],
              "first_uncovered": None}]})
 
+    def test_cli_reports_first_publisher_shortfall_before_the_last_source_expires(self):
+        self.plan["sources"] = [
+            {"title": "Synthetic citation", "url": f"https://example.test/{i}", "supports": claim,
+             "date": "2026-12-" + day, "publisher": publisher}
+            for i, (claim, day, publisher) in enumerate([
+                ("Practice", "02", "Café Press"), ("Practice", "08", "Cafe\u0301  PRESS"),
+                ("Practice", "04", "Study Group"), ("Practice", "11", "Future"),
+                ("Practice", "08", ""), ("Recall", "07", "Study Group")])]
+        runner = fixtures.FullWorkflowTests()
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td, "plan.json")
+            path.write_text(json.dumps(self.plan), encoding="utf-8")
+            args = ("sources", path, "--as-of", "2026-12-08", "--max-age-days", "10",
+                    "--review-through", "2026-12-16")
+            result = runner.run_cli(*args, "--min-publishers", "2")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            first, second = json.loads(result.stdout)["review_window"]["claims"]
+            self.assertIsNone(first["first_uncovered"])
+            self.assertEqual(first["publisher_coverage"], {
+                "minimum": 2, "at_start": 2, "at_end": 1, "first_below_minimum": "2026-12-15",
+                "source_groups_at_start": [[1, 2], [3]]})
+            self.assertEqual(second["publisher_coverage"]["first_below_minimum"], "2026-12-08")
+            single = runner.run_cli(*args, "--min-publishers", "1")
+            self.assertIsNone(json.loads(single.stdout)["review_window"]["claims"][0]
+                              ["publisher_coverage"]["first_below_minimum"])
+            today = runner.run_cli(*args[:-2], "--min-publishers", "2")
+            window = json.loads(today.stdout)["review_window"]
+            self.assertEqual(window["through"], "2026-12-08")
+            self.assertIsNone(window["claims"][0]["publisher_coverage"]["first_below_minimum"])
+            self.assertNotEqual(runner.run_cli(*args, "--min-publishers", "0").returncode, 0)
+
     def test_review_window_accepts_last_representable_day_and_empty_claims(self):
         self.plan["sources"] = []
         def audit(through):

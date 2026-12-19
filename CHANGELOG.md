@@ -39,6 +39,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Source calendars show when a claim first falls below a chosen number of current named publishers.
+
 - Compare a draft portfolio with every closest feasible alternative, including the moves to add or remove and minutes left.
 
 - Compare checkpoint histories by elapsed hour to find later changes after a skipped reading. The original save rules still apply.

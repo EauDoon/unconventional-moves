@@ -186,6 +186,25 @@ For each exact `supports` statement, `review_window.claims` lists all citation p
 
 For instance, a December 4 citation under a ten-day limit still qualifies on December 14. If it is the last qualifying citation for a statement, schedule its review by December 15. Sources dated after December 8, or with missing or invalid dates, cannot extend this projection. Differently worded statements stay separate. Grouping by declared wording and publication dates does not establish that a citation supports a claim or comes from an independent publisher. A review end before the reference date is refused.
 
+### Check how many publishers remain
+
+Add `--min-publishers 2` to the calendar command above to see the first
+day when fewer than two distinct declared publishers remain for each
+claim. Without `--review-through`, this checks only the reference day.
+Use any positive whole number for the minimum.
+
+For example, if one publisher has current citations dated December 2 and
+8 and a second has one dated December 4, a ten-day limit leaves both
+publishers through December 14. On December 15 the second drops out even
+though the claim still has a current citation.
+
+`publisher_coverage` shows the counts at both ends of the window, the
+one-based source positions grouped by publisher at the start and
+`first_below_minimum`. A null date means the minimum holds throughout.
+Blank names do not count. The existing publisher grouping rules apply.
+These are declared labels only. Different labels can refer to the same
+organization or URL. Check the sources before relying on them.
+
 ## Cumulative checkpoints
 
 Review several checkpoints from one revision and selected move:
