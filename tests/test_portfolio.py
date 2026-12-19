@@ -16,6 +16,39 @@ class PortfolioTests(unittest.TestCase):
     def setUp(self):
         self.plan = read_plan(PLAN)
 
+    def test_cli_finds_minimum_draft_edits_with_all_ties(self):
+        args = [sys.executable, str(ROOT / "scripts/moves.py"), "portfolio", str(PLAN),
+                "--rules", str(ROOT / "examples/portfolio-rules.json")]
+        plain = json.loads(subprocess.check_output(args))
+        self.assertNotIn("draft_review", plain)
+        report = json.loads(subprocess.check_output(args + ["--draft", "move-02", "--draft", "move-01"]))
+        review = report.pop("draft_review")
+        self.assertEqual(report, plain)
+        self.assertEqual(review, {
+            "ids": ["move-01", "move-02"], "minimum_edits": 2,
+            "alternatives": [
+                {"ids": ["move-01", "move-04"], "remove": ["move-02"], "add": ["move-04"], "unused_minutes": 8},
+                {"ids": ["move-01", "move-05"], "remove": ["move-02"], "add": ["move-05"], "unused_minutes": 5},
+            ],
+        })
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d, "review.json")
+            for invalid in ("move-01", "absent"):
+                result = subprocess.run(args + ["--draft", "move-01", "--draft", invalid, "--output", str(path)],
+                                        capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("unique, known", result.stderr)
+                self.assertFalse(path.exists())
+
+    def test_draft_review_never_relaxes_rules(self):
+        draft = ["move-04"]
+        def review(**rules):
+            return analyze_portfolio(self.plan, rules, draft=draft)["draft_review"]
+        self.assertEqual(review(max_minutes=2)["minimum_edits"], 0)
+        self.assertEqual(review(max_minutes=0), {"ids": draft, "minimum_edits": None, "alternatives": []})
+        self.assertEqual(review(max_minutes=7, required=["move-05"])["alternatives"], [
+            {"ids": ["move-04", "move-05"], "remove": [], "add": ["move-05"], "unused_minutes": 0}])
+
     def test_cli_shows_minimal_time_changes_without_changing_feasibility(self):
         for move, finish in zip(self.plan["moves"], (36, 36, 48, 72, 60)):
             move["experiment"].update(start_within_hours=finish - 36, duration_hours=36)
