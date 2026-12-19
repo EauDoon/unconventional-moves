@@ -160,6 +160,50 @@ class StudyTests(unittest.TestCase):
         self.assertEqual((after["committed_minutes"], after["remaining_minutes"], after["blockers"]),
                          ("12.25", "17.75", []))
 
+    def test_overrun_options_preserve_unstarted_trials_and_other_gates(self):
+        self.setup_round()
+        for number, minutes in enumerate((10, 13, 3, 2, 2), 1):
+            self.allocate(f"move-{number:02}", minutes)
+        self.start()
+        self.checkpoint(active_minutes=14.25)
+        original = self.db.read_bytes()
+        report = self.cli("compare", "first")
+        recovery = report["budget_recovery"]
+        self.assertEqual(recovery["options"], [
+            {"retire": ["move-02"], "keep": ["move-03", "move-04", "move-05"],
+             "released_minutes": 13, "remaining_minutes": "8.75"},
+            {"retire": ["move-03", "move-04"], "keep": ["move-02", "move-05"],
+             "released_minutes": 5, "remaining_minutes": "0.75"},
+            {"retire": ["move-03", "move-05"], "keep": ["move-02", "move-04"],
+             "released_minutes": 5, "remaining_minutes": "0.75"},
+        ])
+        self.assertEqual(self.cli("dossier")["comparisons"]["first"]["budget_recovery"], recovery)
+        self.assertEqual(self.db.read_bytes(), original)
+        self.review("move-03", "retire")
+        self.review("move-04", "retire")
+        self.assertIsNone(self.cli("compare", "first")["budget_recovery"])
+        self.assertIn("active-trial limit", self.start("move-02", ok=False))
+        self.cli("rollback", "first", "move-01", "--by", "owner", "--action", "removed aid", "--reference", "card")
+        self.assertEqual(self.start("move-02")["status"], "active")
+
+    def test_overrun_exact_fit_and_irrecoverable_spend(self):
+        self.setup_round(max_minutes=15)
+        self.allocate()
+        self.allocate("move-02", 3)
+        self.allocate("move-03", 2)
+        self.start()
+        self.checkpoint(active_minutes=12)
+        recovery = self.cli("compare", "first")["budget_recovery"]
+        self.assertEqual([row["remaining_minutes"] for row in recovery["options"]], ["1", "0"])
+        self.review("move-02", "retire")
+        self.assertIsNone(self.cli("compare", "first")["budget_recovery"])
+        self.cli("rollback", "first", "move-01", "--by", "owner", "--action", "removed aid", "--reference", "card")
+        self.start("move-03")
+        self.checkpoint("move-03", active_minutes=4)
+        recovery = self.cli("compare", "first")["budget_recovery"]
+        self.assertEqual(recovery["options"], [])
+        self.assertEqual(recovery["shortfall_after_all_retired"], "1")
+
     def test_fully_reserved_round_can_start_and_hold_unused_minutes(self):
         self.setup_round(max_minutes=10)
         self.allocate(minutes=10)

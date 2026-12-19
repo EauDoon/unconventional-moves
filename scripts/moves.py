@@ -1044,8 +1044,7 @@ def reconcile_history(plan: dict, left: list, right: list) -> dict:
     def changed_fields(a, b):
         return sorted(key for key in a if not _same_json(a[key], b[key]))
 
-    # Both timelines have strictly increasing times. Align equal hours for
-    # diagnosis only, never to join histories or change the prefix rule.
+    # Both timelines have strictly increasing times. Alignment does not change the prefix rule.
     left_at = {row["elapsed_hours"]: i for i, row in enumerate(left, 1)}
     right_at = {row["elapsed_hours"]: i for i, row in enumerate(right, 1)}
     elapsed_differences = []
@@ -1075,6 +1074,42 @@ def reconcile_history(plan: dict, left: list, right: list) -> dict:
     return {"plan_sha256": plan_digest(plan), "move_id": move["id"],
             "relationship": relationship, "common_checkpoints": common, "first_difference": difference,
             "elapsed_differences": elapsed_differences, "left": left_summary, "right": right_summary}
+
+
+def recover_history(plan: dict, left: list, right: list, output: Path) -> dict:
+    """Fill interior omissions only in two explicitly identified copies of one run."""
+    report = reconcile_history(plan, left, right)
+    if (len(left) < 2 or len(right) < 2 or not _same_json(left[0], right[0])
+            or not _same_json(left[-1], right[-1])):
+        raise ValueError("gap recovery requires matching first and last checkpoints at distinct hours")
+    for diff in report["elapsed_differences"]:
+        if diff["fields"]:
+            raise ValueError(f"conflicting checkpoints at hour {diff['elapsed_hours']}: " + ", ".join(diff["fields"]))
+
+    # Each input was checked in order. Cross-copy intervals still need their own replay.
+    records = {}
+    positions = {}
+    for side, history in (("left", left), ("right", right)):
+        for index, row in enumerate(history, 1):
+            hour = row["elapsed_hours"]
+            records[hour] = row
+            positions.setdefault(hour, {"left": None, "right": None})[side] = index
+    hours = sorted(records)
+    recovered = [records[hour] for hour in hours]
+    try:
+        timeline = review_timeline(plan, recovered)
+    except ValueError as exc:
+        raise ValueError(f"combined history: {exc}") from exc
+    text = json.dumps(recovered, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
+    if len(text.encode("utf-8")) > MAX_PLAN_BYTES:
+        raise ValueError("combined history exceeds the supported JSON byte limit")
+    report["recovery"] = {"sources": [positions[hour] for hour in hours],
+                          "observations_sha256": plan_digest({"observations": recovered}),
+                          "decision": timeline["decision"], "reasons": timeline["reasons"],
+                          "first_stop_checkpoint": timeline["first_stop_checkpoint"],
+                          "observations_after_stop": timeline["observations_after_stop"]}
+    emit(text, output)
+    return report
 
 
 def append_checkpoint(plan: dict, observation: object, history: object) -> list:
@@ -1249,8 +1284,11 @@ def main(argv: list[str] | None = None) -> int:
     reconcile.add_argument("plan", type=Path)
     reconcile.add_argument("left", type=Path)
     reconcile.add_argument("right", type=Path)
-    reconcile.add_argument("--save-history", type=Path, metavar="NEW_FILE",
-                           help="copy the longer compatible history, or the left file if identical")
+    save = reconcile.add_mutually_exclusive_group()
+    save.add_argument("--save-history", type=Path, metavar="NEW_FILE",
+                      help="copy the longer compatible history, or the left file if identical")
+    save.add_argument("--recover-gaps", type=Path, metavar="NEW_FILE",
+                      help="fill interior gaps in two copies of the same run with identical first and last readings")
     init = commands.add_parser("init", help="Copy a complete synthetic language-practice plan for editing")
     init.add_argument("--contract", choices=sorted(INIT_EXAMPLES), default="v0.2",
                       help="v0.2 (default) copies the bounded experiment example; v0.1 copies the free-text example")
@@ -1402,6 +1440,10 @@ def main(argv: list[str] | None = None) -> int:
             plan = plan_input(args.plan)
             left_text, left = _read_reconciliation_input(args.left, "left")
             right_text, right = _read_reconciliation_input(args.right, "right")
+            if args.recover_gaps:
+                result = recover_history(plan, left, right, args.recover_gaps)
+                emit(json.dumps(result, indent=2) + "\n", None)
+                return 0
             result = reconcile_history(plan, left, right)
             if args.save_history and result["relationship"] != "diverged":
                 emit(right_text if len(right) > len(left) else left_text, args.save_history)
