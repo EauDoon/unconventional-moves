@@ -26,6 +26,7 @@ class PortfolioTests(unittest.TestCase):
         self.assertEqual(report, plain)
         self.assertEqual(review, {
             "ids": ["move-01", "move-02"], "minimum_edits": 2,
+            "violations": {"max_minutes": {"actual": 60, "limit": 30}},
             "alternatives": [
                 {"ids": ["move-01", "move-04"], "remove": ["move-02"], "add": ["move-04"], "unused_minutes": 8},
                 {"ids": ["move-01", "move-05"], "remove": ["move-02"], "add": ["move-05"], "unused_minutes": 5},
@@ -45,9 +46,34 @@ class PortfolioTests(unittest.TestCase):
         def review(**rules):
             return analyze_portfolio(self.plan, rules, draft=draft)["draft_review"]
         self.assertEqual(review(max_minutes=2)["minimum_edits"], 0)
-        self.assertEqual(review(max_minutes=0), {"ids": draft, "minimum_edits": None, "alternatives": []})
+        self.assertEqual(review(max_minutes=2)["violations"], {})
+        self.assertEqual(review(max_minutes=0), {
+            "ids": draft, "minimum_edits": None, "alternatives": [],
+            "violations": {"max_minutes": {"actual": 2, "limit": 0}}})
         self.assertEqual(review(max_minutes=7, required=["move-05"])["alternatives"], [
             {"ids": ["move-04", "move-05"], "remove": [], "add": ["move-05"], "unused_minutes": 0}])
+
+    def test_cli_explains_all_draft_violations_without_a_feasible_alternative(self):
+        rules = {"max_minutes": 10, "max_finish_hours": 60, "min_moves": 3, "min_mechanisms": 3,
+                 "required": ["move-02"], "excluded": ["move-04"],
+                 "incompatible": [["move-03", "move-04"], ["move-04", "move-01"]]}
+        with tempfile.TemporaryDirectory() as d:
+            limits = Path(d, "rules.json")
+            limits.write_text(json.dumps(rules), encoding="utf-8")
+            report = json.loads(subprocess.check_output([
+                sys.executable, str(ROOT / "scripts/moves.py"), "portfolio", str(PLAN),
+                "--rules", str(limits), "--draft", "move-04", "--draft", "move-03"]))
+        self.assertEqual(report["feasible_count"], 0)
+        self.assertEqual(report["draft_review"]["violations"], {
+            "required": ["move-02"], "excluded": ["move-04"], "incompatible": [["move-03", "move-04"]],
+            "min_moves": {"actual": 2, "limit": 3}, "min_mechanisms": {"actual": 2, "limit": 3},
+            "max_minutes": {"actual": 27, "limit": 10}, "max_finish_hours": {"actual": 72, "limit": 60},
+        })
+        self.plan["moves"][0]["experiment"]["exposure"] = "consenting_participants"
+        report = analyze_portfolio(self.plan, {"max_moves": 1, "max_minutes": 60},
+                                   draft=["move-02", "move-01"])
+        self.assertEqual(report["draft_review"]["violations"], {
+            "exposure": ["move-01"], "max_moves": {"actual": 2, "limit": 1}})
 
     def test_cli_shows_minimal_time_changes_without_changing_feasibility(self):
         for move, finish in zip(self.plan["moves"], (36, 36, 48, 72, 60)):
