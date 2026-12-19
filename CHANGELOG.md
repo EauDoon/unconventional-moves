@@ -39,6 +39,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Portfolio drafts report each failed limit, missing or excluded move, incompatible pair and exposure conflict even when no alternative fits.
+
 - Source calendars show when a claim first falls below a chosen number of current named publishers.
 
 - Compare a draft portfolio with every closest feasible alternative, including the moves to add or remove and minutes left.
