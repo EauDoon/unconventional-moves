@@ -9,6 +9,11 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+### Added
+
+- Portfolio rules support coverage groups and directed move dependencies.
+  Draft reviews identify missed groups and unsatisfied pairs.
+
 ### Fixed
 
 - Source review collection reports both edit numbers and the repeated
