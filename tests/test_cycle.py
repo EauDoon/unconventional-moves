@@ -247,6 +247,39 @@ class CheckpointReviewTests(unittest.TestCase):
             self.assertIsNone(window["claims"][0]["publisher_coverage"]["first_below_minimum"])
             self.assertNotEqual(runner.run_cli(*args, "--min-publishers", "0").returncode, 0)
 
+    def test_single_publisher_loss_moves_multiple_claim_dates_without_double_counting(self):
+        self.plan["sources"] = [
+            {"title": "Synthetic citation", "url": f"https://example.test/{i}", "supports": claim,
+             "date": "2026-12-" + day, "publisher": publisher}
+            for i, (claim, day, publisher) in enumerate([
+                ("Timing", "01", "Shared"), ("Timing", "08", " Shared "),
+                ("Timing", "07", "Backup"), ("Timing", "02", "Early"),
+                ("Recall", "08", "SHARED"), ("Recall", "06", "Last"), ("Recall", "09", "Future"),
+                ("Tied", "05", "Shared"), ("Tied", "05", "Second"), ("Tied", "05", "Third")])]
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td, "plan.json")
+            path.write_text(json.dumps(self.plan), encoding="utf-8")
+            result = fixtures.FullWorkflowTests().run_cli(
+                "sources", path, "--as-of", "2026-12-08", "--max-age-days", "10",
+                "--review-through", "2026-12-18", "--min-publishers", "2")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            window = json.loads(result.stdout)["review_window"]
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), self.plan)
+        self.assertEqual(window["single_publisher_losses"], [
+            {"publisher": "Shared", "impacts": [
+                {"claim": 1, "sources": [1, 2], "baseline": "2026-12-18", "without_publisher": "2026-12-13"},
+                {"claim": 2, "sources": [5], "baseline": "2026-12-17", "without_publisher": "2026-12-08"}]},
+            {"publisher": "Backup", "impacts": [
+                {"claim": 1, "sources": [3], "baseline": "2026-12-18", "without_publisher": "2026-12-13"}]},
+            {"publisher": "Last", "impacts": [
+                {"claim": 2, "sources": [6], "baseline": "2026-12-17", "without_publisher": "2026-12-08"}]},
+        ])
+        today = moves.audit_sources(self.plan, "2026-12-08", 10, min_publishers=2)["review_window"]
+        self.assertEqual([loss["publisher"] for loss in today["single_publisher_losses"]], ["Shared", "Last"])
+        self.assertIsNone(today["single_publisher_losses"][0]["impacts"][0]["baseline"])
+        uncovered = moves.audit_sources(self.plan, "2026-12-08", 10, min_publishers=4)["review_window"]
+        self.assertEqual(uncovered["single_publisher_losses"], [])
+
     def test_review_window_accepts_last_representable_day_and_empty_claims(self):
         self.plan["sources"] = []
         def audit(through):
