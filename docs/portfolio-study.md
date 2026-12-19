@@ -6,6 +6,22 @@ bounds fit. A study records which moves a person chose, what was reported
 during each trial, and why the next round differs. Nothing here starts an
 external activity.
 
+## Require alternatives or supporting moves
+
+In a copy of the rules file, add `"at_least_one_of": [["move-01", "move-03"], ["move-04", "move-05"]]`
+to require coverage from both groups. Remove any fixed `required` IDs you
+intend to leave open. Each group needs at least two distinct IDs. More than
+one member may be present, and a shared ID can cover multiple groups.
+
+Add `"requires": [["move-04", "move-05"]]` when choosing 04 also needs
+05. You can still include 05 alone. Each ordered pair applies independently.
+A chain requires every linked move once the first is present. This controls
+membership only and imposes no execution order.
+
+Both rules apply to all witnesses and repairs. A draft lists each missed
+group and each violated pair in `draft_review.violations`. Omit either rule
+to keep the previous behavior.
+
 ## Revise a draft under the current rules
 
 Repeat `--draft` once for each proposed move. Use different IDs from the plan.
