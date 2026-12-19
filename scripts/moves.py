@@ -904,9 +904,21 @@ def render_debrief(plan: dict, observations: object) -> str:
              "## Measurement coverage", ""]
     for key, value in timeline["measurement_summary"].items():
         lines.extend(["- " + key.replace("_", " ") + ": " + markdown_text(value)])
+
+    def reason_list(reasons: set[str]) -> str:
+        return ", ".join(reason.replace("_", " ") for reason in sorted(reasons)) or "none"
+
+    active_stops: set[str] = set()
     for row, observation in zip(timeline["checkpoints"], observations):
+        review = row["review"]
+        new_stops = set(review["reasons"]) - active_stops
+        active_stops.update(new_stops)
+        target = {None: "unmeasured", True: "met", False: "missed"}[review["target_met"]]
         lines.extend(["", "## Checkpoint " + str(row["checkpoint"]), "",
-                      "After earlier stop: " + str(row["after_stop"]), ""])
+                      "After earlier stop: " + str(row["after_stop"]), "",
+                      "- Target status: " + target,
+                      "- New stop reasons: " + reason_list(new_stops),
+                      "- Stops in effect: " + reason_list(active_stops)])
         for key in ("elapsed_hours", "active_minutes", "stop_triggered", "consent_confirmed", "notes"):
             lines.extend(["- " + key.replace("_", " ") + ": " + markdown_text(observation[key])])
         for key, value in row["review"]["measurement"].items():
