@@ -108,6 +108,37 @@ class ReconcileHistoryTests(unittest.TestCase):
                 self.assertEqual(json.loads(self.left.read_bytes()), self.history)
                 self.assertEqual(json.loads(self.right.read_bytes()), alternative)
 
+    def test_elapsed_alignment_finds_a_late_change_after_an_omitted_checkpoint(self):
+        shared = {**self.history[1], "elapsed_hours": 0.4}
+        last = {**shared, "elapsed_hours": 0.5}
+        left = [*self.history, shared, last]
+        right = [self.history[0], shared, {**last, "stop_triggered": True, "notes": "Synthetic change."}]
+        for a, b, missing, changed in ((left, right, (2, None), (4, 3)), (right, left, (None, 2), (3, 4))):
+            result = self.compare(a, b, "--save-history", self.saved)
+            self.assertEqual(result.returncode, 1)
+            report = json.loads(result.stdout)
+            self.assertEqual(report["first_difference"], {"checkpoint": 2, "fields": ["elapsed_hours"]})
+            self.assertEqual(report["elapsed_differences"], [
+                {"elapsed_hours": 0.3, "left_checkpoint": missing[0], "right_checkpoint": missing[1], "fields": []},
+                {"elapsed_hours": 0.5, "left_checkpoint": changed[0], "right_checkpoint": changed[1],
+                 "fields": ["notes", "stop_triggered"]},
+            ])
+            self.assertNotIn("Synthetic change.", result.stdout)
+            self.assertFalse(self.saved.exists())
+
+    def test_alignment_keeps_numeric_representation_and_compatible_extensions(self):
+        one = {**self.history[-1], "elapsed_hours": 1}
+        result = self.compare([one], [{**one, "elapsed_hours": 1.0}])
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(json.loads(result.stdout)["elapsed_differences"], [
+            {"elapsed_hours": 1, "left_checkpoint": 1, "right_checkpoint": 1, "fields": ["elapsed_hours"]}])
+        extension = self.compare([], [one], "--save-history", self.saved)
+        self.assertEqual(extension.returncode, 0)
+        self.assertEqual(self.saved.read_bytes(), self.right.read_bytes())
+        self.assertEqual(json.loads(extension.stdout)["elapsed_differences"], [
+            {"elapsed_hours": 1, "left_checkpoint": None, "right_checkpoint": 1, "fields": []}])
+        self.assertEqual(json.loads(self.compare([one], [one]).stdout)["elapsed_differences"], [])
+
     def test_locates_invalid_checkpoint_without_saving_either_history(self):
         for index, change, message in ((1, {"notes": " "}, "outcome notes"),
                                        (0, {"move_id": "move-02"}, "current plan revision"),
