@@ -97,6 +97,28 @@ accommodate an already reserved trial. These checks cover capacity only.
 Pending corrections, start windows, consent and other requirements still
 apply. Reading the report never changes an allocation.
 
+### Which unstarted trials could still fit?
+
+If the round is over budget, look at `budget_recovery.options` in the
+comparison before retiring any trial. Each option lists reservations to
+`retire`, unstarted reservations to `keep`, the minutes released and the
+balance that would remain. Every listed retirement is necessary within
+that option. Other options may involve fewer trials.
+
+For a 30-minute round, suppose a trial reserved for 10 minutes used 14.25.
+The other four reservations are 13, 3, 2 and 2 minutes. You need to release
+4.25 minutes. Retiring just the 13-minute reservation leaves 8.75 minutes.
+Retiring the 3-minute reservation and either 2-minute reservation leaves
+0.75 minutes. Retiring both 2-minute reservations falls short.
+
+An empty options list means no unstarted reservation could be kept by
+retiring others alone. `shortfall_after_all_retired` shows the remaining
+deficit if every unstarted reservation were retired. The entire
+`budget_recovery` field is null when the budget already fits. These
+calculations leave active and stopped trials in place and change no records.
+Check occupied slots and pending rollbacks separately. An actual retirement
+requires a review and a reason.
+
 ## A complete synthetic round
 
 Run from a checkout or extracted package with Python 3.11 through 3.14. Use

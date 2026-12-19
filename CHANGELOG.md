@@ -39,6 +39,12 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Recover interior omissions from two copies of one run with
+  `reconcile-history --recover-gaps`. The report traces recovered readings
+  to both originals and keeps earlier stops in effect.
+- Study comparisons and dossiers show which unstarted trials could still
+  fit after an overrun and the minutes each retirement option would free.
+
 - The Markdown debrief shows whether each checkpoint met, missed or lacked a
   target reading. It separates newly triggered stops from all stops in effect
   so a later success cannot obscure why the experiment stopped.

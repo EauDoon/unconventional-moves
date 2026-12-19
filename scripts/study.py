@@ -286,6 +286,29 @@ def result_for(trial, move):
             "stop": trial["stop"], "decision": study_corrections.current_review(trial)}
 
 
+def budget_recovery(rnd, capacity):
+    """Find minimal retirements that cover a deficit and leave a reservation."""
+    if "round_budget" not in capacity["blockers"]:
+        return None
+    balance = Decimal(capacity["remaining_minutes"])
+    reserved = {key: trial["minutes"] for key, trial in sorted(rnd["trials"].items())
+                if trial["status"] == "allocated"}
+    options = []
+    # At most seven moves. Positive reservations mean that checking each
+    # one-move restoration suffices to exclude all nonminimal choices.
+    for count in range(1, len(reserved)):
+        for group in combinations(reserved, count):
+            released = sum(reserved[key] for key in group)
+            remaining = exact_minutes([balance, released])
+            if remaining < 0 or any(remaining >= reserved[key] for key in group):
+                continue
+            options.append({"retire": list(group), "keep": [key for key in reserved if key not in group],
+                            "released_minutes": released, "remaining_minutes": format(remaining, "f")})
+    after_all = exact_minutes([balance, sum(reserved.values())])
+    return {"options": options, "shortfall_after_all_retired": format(max(Decimal(0), after_all.copy_negate()), "f"),
+            "limitation": "Budget only. No trial changed. Check occupied slots, rollbacks and all start requirements."}
+
+
 def compare(state, key):
     rnd = round_for(state, key)
     plan = state["plans"][rnd["plan_sha256"]]
@@ -298,9 +321,10 @@ def compare(state, key):
         pairs.append({"moves": [left["move"], right["move"]], "matched_declared_metric": matched,
                       "observed_values": [left["latest"], right["latest"]] if matched and both else None})
     total = exact_minutes(r["minutes_used"] for r in rows)
+    capacity = round_capacity(rnd)
     return {"question": rnd["design"]["question"], "method": rnd["design"]["method"],
             "min_measurements": rnd["design"]["min_measurements"], "trials": rows, "pairs": pairs,
-            "capacity": round_capacity(rnd),
+            "capacity": capacity, "budget_recovery": budget_recovery(rnd, capacity),
             "round_budget": rnd["design"]["max_minutes"], "minutes_used": int(total) if total == int(total) else float(total),
             "minutes_used_exact": format(total, "f"), "pending_adjudications": study_corrections.pending_reviews(state, key),
             "limitation": LIMITATION}
