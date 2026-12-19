@@ -743,15 +743,27 @@ def _publisher_coverage(plan, current, reference, duration, max_age_days, minimu
             groups.setdefault(key, []).append(row)
     # Each named publisher lasts through its youngest current citation.
     # The Nth longest lifetime is the last day with N distinct labels.
-    lifetimes = sorted((max_age_days - min(row["age_days"] for row in group)
-                        for group in groups.values()), reverse=True)
+    remaining = {key: max_age_days - min(row["age_days"] for row in group)
+                 for key, group in groups.items()}
+    lifetimes = sorted(remaining.values(), reverse=True)
     last_day = lifetimes[minimum - 1] if len(lifetimes) >= minimum else -1
     first_shortfall = None
     if last_day < duration:
         first_shortfall = (reference + timedelta(days=last_day + 1)).isoformat()
-    return {"minimum": minimum, "at_start": len(groups), "at_end": sum(days >= duration for days in lifetimes),
-            "first_below_minimum": first_shortfall,
-            "source_groups_at_start": [[row["source"] for row in group] for group in groups.values()]}
+    positions = {key: [row["source"] for row in group] for key, group in groups.items()}
+    coverage = {"minimum": minimum, "at_start": len(groups), "at_end": sum(days >= duration for days in lifetimes),
+                "first_below_minimum": first_shortfall, "source_groups_at_start": list(positions.values())}
+
+    # Removing one of the N longest-lived labels promotes the next label.
+    # A tie at the cutoff or a shortfall already present cannot move the date.
+    backup = lifetimes[minimum] if len(lifetimes) > minimum else -1
+    losses = {}
+    if backup < min(last_day, duration):
+        earlier = (reference + timedelta(days=backup + 1)).isoformat()
+        for key, days in remaining.items():
+            if days >= last_day:
+                losses[key] = {"sources": positions[key], "baseline": first_shortfall, "without_publisher": earlier}
+    return coverage, losses
 
 
 def source_review_window(plan: dict, sources: list, reference: date, through: date, max_age_days: int,
@@ -762,10 +774,12 @@ def source_review_window(plan: dict, sources: list, reference: date, through: da
     duration = (through - reference).days
     if duration < 0:
         raise ValueError("review-through must be on or after as-of")
-    claims = {}
+    claims, labels = {}, {}
     for source, audit in zip(plan["sources"], sources):
         claims.setdefault(source["supports"], []).append(audit)
-    rows = []
+        if min_publishers is not None and audit["status"] == "within_declared_threshold":
+            labels.setdefault(_publisher_key(source), source.get("publisher", ""))
+    rows, losses = [], {}
     for claim, citations in claims.items():
         current = [row for row in citations if row["status"] == "within_declared_threshold"]
         at_end = [row["source"] for row in current if row["age_days"] + duration <= max_age_days]
@@ -778,10 +792,16 @@ def source_review_window(plan: dict, sources: list, reference: date, through: da
                 "within_at_start": [row["source"] for row in current], "within_at_end": at_end,
                 "first_uncovered": first_uncovered}
         if min_publishers is not None:
-            item["publisher_coverage"] = _publisher_coverage(plan, current, reference, duration, max_age_days,
-                                                             min_publishers)
+            item["publisher_coverage"], impacts = _publisher_coverage(
+                plan, current, reference, duration, max_age_days, min_publishers)
+            for key, impact in impacts.items():
+                loss = losses.setdefault(key, {"publisher": labels[key], "impacts": []})
+                loss["impacts"].append({"claim": len(rows) + 1, **impact})
         rows.append(item)
-    return {"through": through.isoformat(), "claims": rows}
+    result = {"through": through.isoformat(), "claims": rows}
+    if min_publishers is not None:
+        result["single_publisher_losses"] = list(losses.values())
+    return result
 
 
 def audit_sources(plan: dict, as_of: str, max_age_days: int, review_through: str | None = None,
@@ -1280,7 +1300,7 @@ def main(argv: list[str] | None = None) -> int:
     sources.add_argument("--review-through", type=iso_date_argument,
                          help="show when each declared claim loses all currently in-window citations through this date")
     sources.add_argument("--min-publishers", type=int,
-                         help="flag when current named publishers per claim first fall below this positive count")
+                         help="check this publisher minimum per claim and show the effect of losing each publisher")
     sources.add_argument("--output", type=Path)
     screen = commands.add_parser("screen", help="Shortlist declared bounds without ranking or selecting moves")
     screen.add_argument("plan", type=Path)

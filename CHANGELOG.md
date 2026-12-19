@@ -39,6 +39,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Source calendars group earlier review deadlines by the single publisher whose loss would cause them.
+
 - Portfolio drafts report each failed limit, missing or excluded move, incompatible pair and exposure conflict even when no alternative fits.
 
 - Source calendars show when a claim first falls below a chosen number of current named publishers.
