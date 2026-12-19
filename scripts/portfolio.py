@@ -131,7 +131,23 @@ def _minimal_hitting_sets(groups):
     return conflicts
 
 
-def analyze_portfolio(plan, raw_rules):
+def _draft_review(draft, moves, feasible):
+    """Find all nearest feasible sets, charging one edit per addition or removal."""
+    if (not isinstance(draft, list) or not draft or not all(isinstance(item, str) for item in draft)
+            or len(set(draft)) != len(draft) or not set(draft) <= {move["id"] for move in moves}):
+        raise ValueError("draft must contain unique, known move IDs")
+    proposed = set(draft)
+    distance = min((len(proposed.symmetric_difference(row["ids"])) for row in feasible), default=None)
+    alternatives = []
+    for row in feasible:
+        ids = set(row["ids"])
+        if len(proposed ^ ids) == distance:
+            alternatives.append({"ids": row["ids"], "remove": sorted(proposed - ids),
+                                 "add": sorted(ids - proposed), "unused_minutes": row["unused_minutes"]})
+    return {"ids": sorted(proposed), "minimum_edits": distance, "alternatives": alternatives}
+
+
+def analyze_portfolio(plan, raw_rules, *, draft=None):
     if plan.get("contract_version") != "unconventional-moves/v0.2":
         raise ValueError("portfolio requires a v0.2 plan with declared experiment bounds")
     moves = sorted(plan["moves"], key=lambda m:m["id"])
@@ -191,6 +207,7 @@ def analyze_portfolio(plan, raw_rules):
             "non_time_conflicts": _minimal_hitting_sets(violations),
             "exclusion_counts":dict(sorted(exclusions.items())),
             "sole_blocker_counts": dict(sorted(sole_blockers.items())),
+            **({"draft_review": _draft_review(draft, moves, feasible)} if draft is not None else {}),
             **_alternative_diagnostics(feasible, [m["id"] for m in moves], plan["selected_move_id"]),
             "limitation":"Alternative planning sets, not a schedule or instructions to run more than the selected move. "
             "Effort sums declared ceilings. Individual finish bounds do not model interference or shared calendars. "

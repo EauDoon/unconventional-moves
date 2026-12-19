@@ -6,6 +6,23 @@ bounds fit. A study records which moves a person chose, what was reported
 during each trial, and why the next round differs. Nothing here starts an
 external activity.
 
+## Revise a draft under the current rules
+
+Repeat `--draft` once for each proposed move. Use different IDs from the plan.
+
+```sh
+python scripts/moves.py portfolio examples/bounded-plan.json --rules examples/portfolio-rules.json --draft move-01 --draft move-02
+```
+
+The draft uses 60 minutes against a 30-minute ceiling. In `draft_review`,
+both nearest alternatives keep move-01 and remove move-02. Adding move-04
+leaves eight minutes and adding move-05 leaves five. Each addition and
+removal costs one edit, so both alternatives take two edits. All rules
+still apply. The command leaves the selection and the plan unchanged.
+
+A feasible draft returns itself with zero edits. If no combination fits,
+`minimum_edits` is null and `alternatives` is empty.
+
 ## When no combination fits
 
 Run `python scripts/moves.py portfolio examples/bounded-plan.json --rules examples/portfolio-rules.json`.
