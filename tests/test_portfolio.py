@@ -203,6 +203,40 @@ class PortfolioTests(unittest.TestCase):
             self.assertEqual(report["non_time_conflicts"], [])
             self.assertEqual(bool(report["time_tradeoffs"]), minutes == 0)
 
+    def test_group_coverage_allows_overlaps_and_checks_draft(self):
+        a, c, d, e = "move-01", "move-03", "move-04", "move-05"
+        rules = {"max_minutes": 30, "max_moves": 2, "at_least_one_of": [[c, a], [d, e]]}
+        report = analyze_portfolio(self.plan, rules, draft=[d])
+        self.assertEqual([row["ids"] for row in report["feasible"]], [[a, d], [a, e], [c, d], [c, e]])
+        self.assertEqual(report["draft_review"]["violations"], {"at_least_one_of": [[a, c]]})
+        self.assertEqual(report["budget_breakpoints"][0]["witnesses"], [[a, d]])
+        rules.update(at_least_one_of=[[a, d], [d, e]], max_moves=1)
+        self.assertEqual(analyze_portfolio(self.plan, rules)["frontier"], [[d]])
+        rules["excluded"] = [d, e]
+        blocked = analyze_portfolio(self.plan, rules)
+        self.assertIn(["at_least_one_of", "excluded"], blocked["non_time_conflicts"])
+        self.assertEqual(blocked["time_tradeoffs"], [])
+
+    def test_conditional_inclusion_is_directional_and_chains(self):
+        a, d, e = "move-01", "move-04", "move-05"
+        rules = {"max_minutes": 30, "requires": [[d, e], [e, a]]}
+        report = analyze_portfolio(self.plan, rules, draft=[d])
+        self.assertEqual(report["draft_review"]["violations"], {"requires": [[d, e]]})
+        self.assertEqual([r["ids"] for r in report["feasible"] if d in r["ids"]], [[a, d, e]])
+        self.assertIn([a], report["frontier"])
+        rules.update(required=[d], excluded=[a])
+        self.assertEqual(analyze_portfolio(self.plan, rules)["non_time_conflicts"],
+                         [["excluded", "required", "requires"]])
+
+    def test_invalid_conditional_rules(self):
+        a, d = "move-01", "move-04"
+        for key in ("at_least_one_of", "requires"):
+            for invalid in (None, [a, d], [[a]], [[a, a]], [[a, "unknown"]], [[a, d], [a, d]]):
+                with self.subTest(key=key, invalid=invalid), self.assertRaisesRegex(ValueError, key):
+                    analyze_portfolio(self.plan, {"max_minutes": 30, key: invalid})
+        with self.assertRaisesRegex(ValueError, "at_least_one_of"):
+            analyze_portfolio(self.plan, {"max_minutes": 30, "at_least_one_of": [[d, a], [a, d]]})
+
     def test_fail_closed_rules(self):
         for rule in ({"max_minutes":True},{"foo":3},{"max_minutes":1,"excluded":["missing"]},
                      {"max_minutes":1,"incompatible":[["move-01","move-01"]]},
