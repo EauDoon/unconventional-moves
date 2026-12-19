@@ -131,11 +131,15 @@ def _minimal_hitting_sets(groups):
     return conflicts
 
 
-def _draft_review(draft, moves, feasible):
-    """Find all nearest feasible sets, charging one edit per addition or removal."""
+def _draft_ids(draft, moves):
     if (not isinstance(draft, list) or not draft or not all(isinstance(item, str) for item in draft)
             or len(set(draft)) != len(draft) or not set(draft) <= {move["id"] for move in moves}):
         raise ValueError("draft must contain unique, known move IDs")
+    return sorted(draft)
+
+
+def _draft_review(draft, feasible, violations):
+    """Find all nearest feasible sets, charging one edit per addition or removal."""
     proposed = set(draft)
     distance = min((len(proposed.symmetric_difference(row["ids"])) for row in feasible), default=None)
     alternatives = []
@@ -144,7 +148,7 @@ def _draft_review(draft, moves, feasible):
         if len(proposed ^ ids) == distance:
             alternatives.append({"ids": row["ids"], "remove": sorted(proposed - ids),
                                  "add": sorted(ids - proposed), "unused_minutes": row["unused_minutes"]})
-    return {"ids": sorted(proposed), "minimum_edits": distance, "alternatives": alternatives}
+    return {"ids": draft, "minimum_edits": distance, "alternatives": alternatives, "violations": violations}
 
 
 def analyze_portfolio(plan, raw_rules, *, draft=None):
@@ -152,6 +156,8 @@ def analyze_portfolio(plan, raw_rules, *, draft=None):
         raise ValueError("portfolio requires a v0.2 plan with declared experiment bounds")
     moves = sorted(plan["moves"], key=lambda m:m["id"])
     rules = _rules(raw_rules, {m["id"] for m in moves})
+    draft_ids = _draft_ids(draft, moves) if draft is not None else None
+    draft_violations = {}
     feasible, nonbudget_candidates, exclusions, sole_blockers = [], [], Counter(), Counter()
     time_candidates = []
     violations = []
@@ -173,14 +179,28 @@ def analyze_portfolio(plan, raw_rules, *, draft=None):
             if rules["exposure"] == "self_only" and any(e["exposure"] != "self_only" for e in exp):
                 failed["exposure"] = "participant_exposure"
             violations.append(set(failed))
-            flags = list(failed.values())
             row = {"ids":ids, "move_count":count, "distinct_mechanisms":breadth,
                    "active_minutes_ceiling":effort, "latest_individual_finish_hours":horizon,
                    "includes_selected":plan["selected_move_id"] in ids}
-            if not flags: time_candidates.append(row)
-            if horizon > rules["max_finish_hours"]: flags.append("individual_finish_bound")
-            if not flags: nonbudget_candidates.append(row)
-            if effort > rules["max_minutes"]: flags.append("effort_budget")
+            if not failed: time_candidates.append(row)
+            if horizon > rules["max_finish_hours"]: failed["max_finish_hours"] = "individual_finish_bound"
+            if not failed: nonbudget_candidates.append(row)
+            if effort > rules["max_minutes"]: failed["max_minutes"] = "effort_budget"
+            flags = list(failed.values())
+            if ids == draft_ids:
+                # Reuse the actual exclusion decisions, including both time limits.
+                actual = {"min_moves": count, "max_moves": count, "min_mechanisms": breadth,
+                          "max_finish_hours": horizon, "max_minutes": effort}
+                draft_violations = {key: {"actual": value, "limit": rules[key]}
+                                    for key, value in actual.items() if key in failed}
+                if "required" in failed:
+                    draft_violations["required"] = sorted(set(rules["required"]) - set(ids))
+                if "excluded" in failed:
+                    draft_violations["excluded"] = sorted(set(rules["excluded"]) & set(ids))
+                if "incompatible" in failed:
+                    draft_violations["incompatible"] = [pair for pair in rules["incompatible"] if set(pair) <= set(ids)]
+                if "exposure" in failed:
+                    draft_violations["exposure"] = [m["id"] for m in subset if m["experiment"]["exposure"] != "self_only"]
             if len(flags) == 1:
                 sole_blockers.update(flags)
             if flags: exclusions.update(flags)
@@ -207,7 +227,7 @@ def analyze_portfolio(plan, raw_rules, *, draft=None):
             "non_time_conflicts": _minimal_hitting_sets(violations),
             "exclusion_counts":dict(sorted(exclusions.items())),
             "sole_blocker_counts": dict(sorted(sole_blockers.items())),
-            **({"draft_review": _draft_review(draft, moves, feasible)} if draft is not None else {}),
+            **({"draft_review": _draft_review(draft_ids, feasible, draft_violations)} if draft is not None else {}),
             **_alternative_diagnostics(feasible, [m["id"] for m in moves], plan["selected_move_id"]),
             "limitation":"Alternative planning sets, not a schedule or instructions to run more than the selected move. "
             "Effort sums declared ceilings. Individual finish bounds do not model interference or shared calendars. "

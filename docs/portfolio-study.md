@@ -20,7 +20,14 @@ leaves eight minutes and adding move-05 leaves five. Each addition and
 removal costs one edit, so both alternatives take two edits. All rules
 still apply. The command leaves the selection and the plan unchanged.
 
-A feasible draft returns itself with zero edits. If no combination fits,
+Read `draft_review.violations` to see why the draft missed. For this example,
+`max_minutes` reports an actual ceiling of 60 and a limit of 30. Each failed
+numeric rule shows both numbers. The other entries list missing required IDs,
+excluded IDs present, incompatible pairs present, or moves requiring participant
+exposure under a self-only rule. These details remain available even when no
+replacement fits.
+
+A feasible draft has empty violations and returns itself with zero edits. If no combination fits,
 `minimum_edits` is null and `alternatives` is empty.
 
 ## When no combination fits
