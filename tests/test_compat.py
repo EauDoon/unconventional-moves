@@ -39,6 +39,65 @@ class ReconcileHistoryTests(unittest.TestCase):
         self.right.write_bytes(json.dumps(right, sort_keys=True).encode("utf-8"))
         return run("reconcile-history", self.plan, self.left, self.right, *extra)
 
+    def test_recover_gaps_requires_matching_ends_and_replays_interleaved_stops(self):
+        first, second = self.history
+        second = {**second, "observed_value": None, "stop_triggered": True}
+        third = {**second, "elapsed_hours": 0.4, "active_minutes": 14, "observed_value": 0,
+                 "stop_triggered": False}
+        last = {**third, "elapsed_hours": 0.5, "observed_value": 1}
+        left, right = [first, second, last], [first, third, last]
+        self.assertEqual(self.compare(left, right, "--save-history", self.saved).returncode, 1)
+        self.assertFalse(self.saved.exists())
+        result = self.compare(left, right, "--recover-gaps", self.saved)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads(result.stdout)["recovery"]
+        self.assertEqual(receipt["sources"], [{"left": 1, "right": 1}, {"left": 2, "right": None},
+                                             {"left": None, "right": 2}, {"left": 3, "right": 3}])
+        self.assertEqual(receipt["first_stop_checkpoint"], 1)  # The legacy first row lacks consent.
+        self.assertIn("declared_stop_condition_triggered", receipt["reasons"])
+        self.assertEqual(json.loads(self.saved.read_bytes()), [first, second, third, last])
+        replay = json.loads(run("timeline", self.plan, self.saved).stdout)
+        self.assertEqual(replay["measurement_summary"]["missing_checkpoints"], [2])
+        self.assertEqual(replay["decision"], "stop_and_review")
+        original = self.saved.read_bytes()
+        self.assertEqual(self.compare(right, left, "--recover-gaps", self.saved).returncode, 1)
+        self.assertEqual(self.saved.read_bytes(), original)
+        self.saved.unlink()
+        self.assertEqual(self.compare(right, left, "--recover-gaps", self.saved).returncode, 0)
+        self.assertEqual(self.saved.read_bytes(), original)
+
+    def test_gap_recovery_refuses_conflicts_unanchored_and_impossible_joins(self):
+        first, second = self.history
+        last = {**second, "elapsed_hours": 1, "active_minutes": 30}
+        second = {**second, "active_minutes": 10}
+        left = [first, second, last]
+        for right, message in (
+            ([], "first and last"),
+            ([second, last], "first and last"),
+            ([first, second], "first and last"),
+            ([first, {**second, "notes": "Changed note."}, last], "notes"),
+            ([first, {**second, "active_minutes": 10.0}, last], "active_minutes"),
+            ([first, {**second, "elapsed_hours": 0.4, "active_minutes": 17}, last], "interval"),
+        ):
+            with self.subTest(message=message):
+                result = self.compare(left, right, "--recover-gaps", self.saved)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(self.saved.exists())
+
+    def test_gap_recovery_checks_combined_limits_before_publication(self):
+        first = self.history[0]
+        rows = [{**first, "elapsed_hours": i} for i in range(1, 102)]
+        for left, right, message in (
+            (rows[::2], [rows[0], *rows[1::2], rows[-1]], "1 to 100"),
+            ([rows[0], {**rows[1], "notes": "a" * 510000}, rows[3]],
+             [rows[0], {**rows[2], "notes": "b" * 510000}, rows[3]], "byte limit"),
+        ):
+            result = self.compare(left, right, "--recover-gaps", self.saved)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(message, result.stderr)
+            self.assertFalse(self.saved.exists())
+
     def test_either_prefix_can_be_saved_and_replayed(self):
         self.history[0]["stop_triggered"] = True
         for left, right, relation in ((self.history[:1], self.history, "right_extends_left"),

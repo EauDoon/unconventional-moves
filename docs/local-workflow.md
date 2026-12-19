@@ -278,6 +278,33 @@ Use `elapsed_differences` to look past a skipped checkpoint. The report pairs re
 
 Equal histories and exact extensions exit 0. An optional save copies the exact bytes of the longer file (the left file for equal histories) to a fresh path, ready for `timeline` or `record --history`. Existing paths are refused. If the records diverge, exit 1 accompanies a report naming the first differing checkpoint and fields. Keep both originals and review that checkpoint before choosing a history. A malformed history or an observation belonging to another plan revision or move fails before a report or file is written. If a history cannot be read, the error names the affected side. For invalid JSON it also gives the line and column. Restore the file from a complete copy before comparing again. For an invalid checkpoint the error identifies the left or right history and the checkpoint number, starting at 1. For an interval error, inspect that checkpoint and the preceding record. A match compares the two supplied histories only. It cannot establish completeness or authorize continuing after a stop.
 
+### Recover missing interior readings from the same run
+
+First compare both copies and confirm from the original records that they
+describe **the same run**. Matching hours, notes or plan revisions alone
+cannot establish that. Keep the originals.
+
+```sh
+python scripts/moves.py reconcile-history draft.json left.json right.json --recover-gaps recovered.json
+python scripts/moves.py timeline draft.json recovered.json
+```
+
+For copies with hours 1, 2, 4 and 1, 3, 4 this writes one history with hours
+1, 2, 3, 4. Both copies must share identical first and last readings at
+distinct hours. Every shared hour must agree in every field, including notes
+and the distinction between 1 and 1.0. Missing measurements stay missing.
+The combined sequence must pass all timing checks and fit within 100
+checkpoints and 1 MB. A conflict, invalid interval or existing output
+leaves the files alone.
+
+The original comparison may still say `diverged`. Exit 0 with `recovery`
+means the new file was written. Read its decision and stop reasons before
+using it. Each entry in `recovery.sources` gives the original one-based
+left and right positions for that recovered row, with null for an omission.
+A stop in either copy still applies. The command cannot find readings
+missing from both copies or authorize another trial. Use `--save-history`
+separately for an exact prefix or identical copies.
+
 ## Record cumulative checkpoints
 
 Use `python scripts/moves.py record draft.json observation.json --output checkpoints.json` to begin a checkpoint history. Add `--history checkpoints.json --output next-checkpoints.json` for the next observation. The complete history is validated before a new file is created. Existing history is never rewritten. Reports may retain honest after-stop observations; recording one does not authorize activity after a stop.
