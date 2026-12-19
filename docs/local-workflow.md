@@ -205,6 +205,23 @@ Blank names do not count. The existing publisher grouping rules apply.
 These are declared labels only. Different labels can refer to the same
 organization or URL. Check the sources before relying on them.
 
+### Find claims that depend on one publisher
+
+With `--min-publishers`, read `review_window.single_publisher_losses`
+before contacting a reviewer. Each entry removes one named publisher
+from all claims for the calculation. Only earlier shortfalls within the
+window appear. Each impact gives the one-based claim number, the
+publisher's current source positions for that claim, the baseline date
+(null if the minimum holds throughout), and the date without that publisher.
+
+For example, with a two-publisher minimum and a ten-day age limit,
+citations dated December 2, 7 and 8 from three different publishers keep
+a claim covered through December 17. Losing the December 8 publisher
+moves the first shortfall to December 13. If another claim has only that
+publisher and one other, the same loss matters today. Equivalent label
+spellings count together under the first current spelling in the plan. A tie that leaves the date unchanged is omitted.
+This comparison leaves the plan and its original calendar unchanged.
+
 ## Cumulative checkpoints
 
 Review several checkpoints from one revision and selected move:
