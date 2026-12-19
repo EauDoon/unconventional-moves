@@ -10,11 +10,39 @@ def normalized(label):
     return " ".join(unicodedata.normalize("NFKC", label).casefold().split())
 
 
+def _inclusion_rules(raw, ids):
+    """Normalize coverage groups, preserving the direction of implications."""
+    result = {}
+    for field in ("at_least_one_of", "requires"):
+        if field not in raw:
+            continue
+        entries = raw[field]
+        directed = field == "requires"
+        limit = len(ids) * (len(ids) - 1) if directed else 2**len(ids) - len(ids) - 1
+        if not isinstance(entries, list) or len(entries) > limit:
+            raise ValueError(f"{field} must be a list of unique entries")
+        seen = set()
+        for index, entry in enumerate(entries, 1):
+            if (not isinstance(entry, list) or not 2 <= len(entry) <= len(ids)
+                    or (directed and len(entry) != 2)
+                    or any(type(v) is not str or v not in ids for v in entry)
+                    or len(set(entry)) != len(entry)):
+                size = "two" if directed else "at least two"
+                raise ValueError(f"{field} entry {index} must name {size} distinct known IDs")
+            key = tuple(entry if directed else sorted(entry))
+            if key in seen:
+                raise ValueError(f"duplicate {field} entry {index}")
+            seen.add(key)
+        result[field] = [list(group) for group in sorted(seen)]
+    return result
+
+
 def _rules(raw, ids):
     if not isinstance(raw, dict):
         raise ValueError("portfolio rules must be an object")
     allowed = {"max_minutes", "min_moves", "max_moves", "min_mechanisms", "exposure",
-               "max_finish_hours", "required", "excluded", "incompatible"}
+               "max_finish_hours", "required", "excluded", "incompatible",
+               "at_least_one_of", "requires"}
     if raw.keys() - allowed:
         raise ValueError("unrecognized portfolio rule")
     def integer(key, default, low, high):
@@ -48,7 +76,7 @@ def _rules(raw, ids):
     required, excluded = checked_ids("required"), checked_ids("excluded")
     if set(required) & set(excluded):
         raise ValueError("the same move is both required and excluded")
-    return {"max_minutes": integer("max_minutes", None, 0, 7*2880),
+    return {**_inclusion_rules(raw, ids), "max_minutes": integer("max_minutes", None, 0, 7*2880),
             "min_moves": minimum, "max_moves": integer("max_moves",len(ids),minimum,len(ids)),
             "min_mechanisms": integer("min_mechanisms",1,1,len(ids)), "exposure": exposure,
             "max_finish_hours": integer("max_finish_hours",96,1,96),
@@ -117,7 +145,7 @@ def _time_tradeoffs(candidates, rules):
 
 
 def _minimal_hitting_sets(groups):
-    """Smallest by inclusion, touching every group. At most seven moves or rule fields."""
+    """Smallest by inclusion, touching every group. The input is bounded by plan size or rule count."""
     if not groups or not all(groups):
         return []
     fields = sorted(set().union(*groups))
@@ -178,6 +206,12 @@ def analyze_portfolio(plan, raw_rules, *, draft=None):
                 failed["incompatible"] = "incompatible_pair"
             if rules["exposure"] == "self_only" and any(e["exposure"] != "self_only" for e in exp):
                 failed["exposure"] = "participant_exposure"
+            missing_groups = [group for group in rules.get("at_least_one_of", []) if set(group).isdisjoint(ids)]
+            missing_pairs = [pair for pair in rules.get("requires", []) if pair[0] in ids and pair[1] not in ids]
+            if missing_groups:
+                failed["at_least_one_of"] = "unrepresented_group"
+            if missing_pairs:
+                failed["requires"] = "missing_dependency"
             violations.append(set(failed))
             row = {"ids":ids, "move_count":count, "distinct_mechanisms":breadth,
                    "active_minutes_ceiling":effort, "latest_individual_finish_hours":horizon,
@@ -193,6 +227,10 @@ def analyze_portfolio(plan, raw_rules, *, draft=None):
                           "max_finish_hours": horizon, "max_minutes": effort}
                 draft_violations = {key: {"actual": value, "limit": rules[key]}
                                     for key, value in actual.items() if key in failed}
+                if missing_groups:
+                    draft_violations["at_least_one_of"] = missing_groups
+                if missing_pairs:
+                    draft_violations["requires"] = missing_pairs
                 if "required" in failed:
                     draft_violations["required"] = sorted(set(rules["required"]) - set(ids))
                 if "excluded" in failed:
