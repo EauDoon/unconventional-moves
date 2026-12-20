@@ -6,6 +6,21 @@ bounds fit. A study records which moves a person chose, what was reported
 during each trial, and why the next round differs. Nothing here starts an
 external activity.
 
+## Share a round across teams
+
+Use `minute_pools` to budget a subset separately. For example, add
+`"minute_pools": [{"ids": ["move-01", "move-03"], "max_minutes": 20}]`
+to the rules. A move counts in full toward every pool containing it,
+but only once toward the total. Give each group of IDs one limit.
+The draft report shows the charged minutes and limit of each overrun.
+
+When `exposure` permits participants, add `"max_participant_moves": 1`
+to allow at most one participant-facing experiment in a set. This counts
+experiments, not people. It cannot override the self-only policy or give
+consent. Both rules stay fixed when exploring changes to the overall
+budget and finish deadline, so conflicts outside those two limits can
+include these fields.
+
 ## Require alternatives or supporting moves
 
 In a copy of the rules file, add `"at_least_one_of": [["move-01", "move-03"], ["move-04", "move-05"]]`
