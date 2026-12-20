@@ -60,12 +60,62 @@ def _minute_pools(pools, ids):
     return result
 
 
+def _coverage_rules(raw, ids):
+    result = {}
+    for key in ("group_limits", "distinct_representatives"):
+        if key not in raw:
+            continue
+        groups = raw[key]
+        distinct = key == "distinct_representatives"
+        limit = len(ids) if distinct else 2 ** len(ids) - 1
+        if not isinstance(groups, list) or len(groups) > limit:
+            raise ValueError(f"{key} must list at most {limit} groups")
+        seen = set()
+        result[key] = []
+        for i, group in enumerate(groups, 1):
+            if not distinct and (not isinstance(group, dict) or
+                                 group.keys() - {"ids", "min_moves", "max_moves"} or
+                                 not ({"min_moves", "max_moves"} & group.keys())):
+                raise ValueError(f"group_limits entry {i} needs ids and a count limit")
+            members = group if distinct else group.get("ids")
+            if (not isinstance(members, list) or not members or len(members) > len(ids)
+                    or any(type(k) is not str or k not in ids for k in members)
+                    or len(set(members)) != len(members)):
+                raise ValueError(f"{key} group {i} needs distinct known IDs")
+            ordered = tuple(sorted(members))
+            if ordered in seen:
+                raise ValueError(f"duplicate {key} group {i}")
+            seen.add(ordered)
+            if distinct:
+                result[key].append(list(ordered))
+            else:
+                low, high = group.get("min_moves", 0), group.get("max_moves", len(members))
+                if type(low) is not int or type(high) is not int or not 0 <= low <= high <= len(members):
+                    raise ValueError(f"group_limits entry {i} has invalid count limits")
+                result[key].append({"ids": list(ordered), "min_moves": low, "max_moves": high})
+    return result
+
+
+def _representatives(groups, ids, assigned=()):
+    """Find one distinct assignment in input group order, backtracking on conflicts."""
+    if len(assigned) == len(groups):
+        return list(assigned)
+    if len(groups) <= len(ids):
+        for move in groups[len(assigned)]:
+            if move in ids and move not in assigned:
+                found = _representatives(groups, ids, assigned + (move,))
+                if found is not None:
+                    return found
+    return None
+
+
 def _rules(raw, ids):
     if not isinstance(raw, dict):
         raise ValueError("portfolio rules must be an object")
     allowed = {"max_minutes", "min_moves", "max_moves", "min_mechanisms", "exposure",
                "max_finish_hours", "required", "excluded", "incompatible",
-               "at_least_one_of", "requires", "max_participant_moves", "minute_pools"}
+               "at_least_one_of", "requires", "max_participant_moves", "minute_pools",
+               "group_limits", "distinct_representatives"}
     if raw.keys() - allowed:
         raise ValueError("unrecognized portfolio rule")
     def integer(key, default, low, high):
@@ -100,6 +150,7 @@ def _rules(raw, ids):
     if set(required) & set(excluded):
         raise ValueError("the same move is both required and excluded")
     extra = _inclusion_rules(raw, ids)
+    extra.update(_coverage_rules(raw, ids))
     if "minute_pools" in raw:
         extra["minute_pools"] = _minute_pools(raw["minute_pools"], ids)
     if "max_participant_moves" in raw:
@@ -273,10 +324,22 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
                     overruns.append({"ids": pool["ids"], "actual": used, "limit": pool["max_minutes"]})
             if overruns:
                 failed["minute_pools"] = "pool_overrun"
+            missed_limits = []
+            for group in rules.get("group_limits", []):
+                actual_count = len(set(group["ids"]).intersection(ids))
+                if not group["min_moves"] <= actual_count <= group["max_moves"]:
+                    missed_limits.append({**group, "actual": actual_count})
+            if missed_limits:
+                failed["group_limits"] = "group_count"
+            representatives = _representatives(rules.get("distinct_representatives", []), ids)
+            if representatives is None:
+                failed["distinct_representatives"] = "no_distinct_assignment"
             violations.append(set(failed))
             row = {"ids":ids, "move_count":count, "distinct_mechanisms":breadth,
                    "active_minutes_ceiling":effort, "latest_individual_finish_hours":horizon,
                    "includes_selected":plan["selected_move_id"] in ids}
+            if representatives:
+                row["representatives"] = representatives
             if not failed: time_candidates.append(row)
             if horizon > rules["max_finish_hours"]: failed["max_finish_hours"] = "individual_finish_bound"
             if not failed: nonbudget_candidates.append(row)
@@ -289,6 +352,11 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
                           "max_participant_moves": participants}
                 draft_violations = {key: {"actual": value, "limit": rules[key]}
                                     for key, value in actual.items() if key in failed}
+                if missed_limits:
+                    draft_violations["group_limits"] = missed_limits
+                if representatives is None:
+                    draft_violations["distinct_representatives"] = [
+                        [k for k in group if k in ids] for group in rules["distinct_representatives"]]
                 if overruns:
                     draft_violations["minute_pools"] = overruns
                 if missing_groups:

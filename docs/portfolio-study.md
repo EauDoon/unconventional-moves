@@ -24,6 +24,21 @@ extra minute would be necessary. A null minimum means no increase in the
 overall budget suffices. All other rules stay fixed. Disjoint IDs do not
 establish independent sources, risks or mechanisms.
 
+## Give teams separate coverage
+
+Add `"group_limits": [{"ids": ["move-01", "move-02", "move-03"], "min_moves": 2}]`
+for a team needing two trials from three choices. Add a `max_moves` ceiling
+when resources limit the number it can support. Use either or both bounds
+within the group size. Shared moves count toward each applicable limit.
+
+When each responsibility needs a different experiment, add
+`"distinct_representatives": [["move-01", "move-04"], ["move-03", "move-04"]]`.
+04 alone cannot represent both groups. Each feasible row lists one assignment
+in `representatives`, in group order. A failed draft lists its available
+IDs per group. A group may have options and still lack a separate assignment.
+Use distinct nonempty groups of known IDs and at most one responsibility
+per move in the plan. Assignment conveys no authorization to run any trial.
+
 ## Share a round across teams
 
 Use `minute_pools` to budget a subset separately. For example, add
