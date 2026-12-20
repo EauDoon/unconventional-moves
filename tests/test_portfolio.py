@@ -16,6 +16,31 @@ class PortfolioTests(unittest.TestCase):
     def setUp(self):
         self.plan = read_plan(PLAN)
 
+    def test_team_budgets_apply_even_when_the_total_fits(self):
+        a, c, d = "move-01", "move-03", "move-04"
+        rules = {"max_minutes": 60, "required": [a, d],
+                 "minute_pools": [{"ids": [d, a], "max_minutes": 21}]}
+        report = analyze_portfolio(self.plan, rules, draft=[a, d])
+        self.assertFalse(report["feasible"])
+        self.assertFalse(report["time_tradeoffs"])
+        self.assertEqual(report["draft_review"]["violations"]["minute_pools"],
+                         [{"ids": [a, d], "actual": 22, "limit": 21}])
+        for ids in ([], [c, c], ["absent"], [a, d]):
+            with self.assertRaises(ValueError):
+                analyze_portfolio(self.plan, dict(rules, minute_pools=rules["minute_pools"]
+                                                  + [{"ids": ids, "max_minutes": 30}]))
+
+    def test_participation_limit_cannot_relax_the_exposure_ceiling(self):
+        for move in self.plan["moves"][:2]:
+            move["experiment"]["exposure"] = "consenting_participants"
+        rules = {"max_minutes": 60, "max_participant_moves": 1, "required": ["move-01"]}
+        self.assertFalse(analyze_portfolio(self.plan, rules)["feasible"])
+        allowed = analyze_portfolio(self.plan, dict(rules, exposure="consenting_participants"))
+        self.assertTrue(allowed["feasible"])
+        self.assertTrue(all("move-02" not in row["ids"] for row in allowed["feasible"]))
+        with self.assertRaises(ValueError):
+            analyze_portfolio(self.plan, dict(rules, max_participant_moves=True))
+
     def test_cli_finds_minimum_draft_edits_with_all_ties(self):
         args = [sys.executable, str(ROOT / "scripts/moves.py"), "portfolio", str(PLAN),
                 "--rules", str(ROOT / "examples/portfolio-rules.json")]

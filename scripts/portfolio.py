@@ -37,12 +37,35 @@ def _inclusion_rules(raw, ids):
     return result
 
 
+def _minute_pools(pools, ids):
+    if not isinstance(pools, list) or len(pools) >= 2 ** len(ids):
+        raise ValueError("minute_pools must list unique move groups")
+    seen = set()
+    result = []
+    for index, pool in enumerate(pools, 1):
+        if not isinstance(pool, dict) or set(pool) != {"ids", "max_minutes"}:
+            raise ValueError(f"minute pool {index} requires ids and max_minutes")
+        members, limit = pool["ids"], pool["max_minutes"]
+        if (not isinstance(members, list) or not 1 <= len(members) <= len(ids)
+                or any(not isinstance(k, str) or k not in ids for k in members)
+                or len(set(members)) != len(members)):
+            raise ValueError(f"minute pool {index} needs distinct known move IDs")
+        key = tuple(sorted(members))
+        if key in seen:
+            raise ValueError(f"duplicate minute pool {index}")
+        if type(limit) is not int or not 0 <= limit <= 7 * 2880:
+            raise ValueError(f"invalid minute limit for pool {index}")
+        seen.add(key)
+        result.append({"ids": list(key), "max_minutes": limit})
+    return result
+
+
 def _rules(raw, ids):
     if not isinstance(raw, dict):
         raise ValueError("portfolio rules must be an object")
     allowed = {"max_minutes", "min_moves", "max_moves", "min_mechanisms", "exposure",
                "max_finish_hours", "required", "excluded", "incompatible",
-               "at_least_one_of", "requires"}
+               "at_least_one_of", "requires", "max_participant_moves", "minute_pools"}
     if raw.keys() - allowed:
         raise ValueError("unrecognized portfolio rule")
     def integer(key, default, low, high):
@@ -76,7 +99,12 @@ def _rules(raw, ids):
     required, excluded = checked_ids("required"), checked_ids("excluded")
     if set(required) & set(excluded):
         raise ValueError("the same move is both required and excluded")
-    return {**_inclusion_rules(raw, ids), "max_minutes": integer("max_minutes", None, 0, 7*2880),
+    extra = _inclusion_rules(raw, ids)
+    if "minute_pools" in raw:
+        extra["minute_pools"] = _minute_pools(raw["minute_pools"], ids)
+    if "max_participant_moves" in raw:
+        extra["max_participant_moves"] = integer("max_participant_moves", 0, 0, len(ids))
+    return {**extra, "max_minutes": integer("max_minutes", None, 0, 7*2880),
             "min_moves": minimum, "max_moves": integer("max_moves",len(ids),minimum,len(ids)),
             "min_mechanisms": integer("min_mechanisms",1,1,len(ids)), "exposure": exposure,
             "max_finish_hours": integer("max_finish_hours",96,1,96),
@@ -212,6 +240,16 @@ def analyze_portfolio(plan, raw_rules, *, draft=None):
                 failed["at_least_one_of"] = "unrepresented_group"
             if missing_pairs:
                 failed["requires"] = "missing_dependency"
+            participants = sum(e["exposure"] == "consenting_participants" for e in exp)
+            if participants > rules.get("max_participant_moves", len(moves)):
+                failed["max_participant_moves"] = "participant_limit"
+            overruns = []
+            for pool in rules.get("minute_pools", []):
+                used = sum(m["experiment"]["max_minutes"] for m in subset if m["id"] in pool["ids"])
+                if used > pool["max_minutes"]:
+                    overruns.append({"ids": pool["ids"], "actual": used, "limit": pool["max_minutes"]})
+            if overruns:
+                failed["minute_pools"] = "pool_overrun"
             violations.append(set(failed))
             row = {"ids":ids, "move_count":count, "distinct_mechanisms":breadth,
                    "active_minutes_ceiling":effort, "latest_individual_finish_hours":horizon,
@@ -224,9 +262,12 @@ def analyze_portfolio(plan, raw_rules, *, draft=None):
             if ids == draft_ids:
                 # Reuse the actual exclusion decisions, including both time limits.
                 actual = {"min_moves": count, "max_moves": count, "min_mechanisms": breadth,
-                          "max_finish_hours": horizon, "max_minutes": effort}
+                          "max_finish_hours": horizon, "max_minutes": effort,
+                          "max_participant_moves": participants}
                 draft_violations = {key: {"actual": value, "limit": rules[key]}
                                     for key, value in actual.items() if key in failed}
+                if overruns:
+                    draft_violations["minute_pools"] = overruns
                 if missing_groups:
                     draft_violations["at_least_one_of"] = missing_groups
                 if missing_pairs:
