@@ -6,6 +6,24 @@ bounds fit. A study records which moves a person chose, what was reported
 during each trial, and why the next round differs. Nothing here starts an
 external activity.
 
+## Prepare for unavailable moves
+
+With a two-move minimum and maximum, a 30-minute budget and no other
+restrictions, draft move-01 and move-04. Add `--unavailable move-01`.
+In `draft_recovery`, either move-03 or move-05 can replace move-01.
+Repeat the option for move-04 as well and only move-03 plus move-05
+remains. Losing both costs four edits. A null minimum and no alternatives
+mean no recovery fits. Name any unavailable plan move, even a potential
+substitute. The original draft review and feasible sets stay unchanged.
+
+For planning before any losses, read `disjoint_backup`. It shows the least
+budget that allows two alternatives with no common move and all tied pairs.
+Here 01 plus 05 costs 25 minutes, and 03 plus 04 costs 27. Budget for the
+larger option because only one would run. With a 26-minute limit, one
+extra minute would be necessary. A null minimum means no increase in the
+overall budget suffices. All other rules stay fixed. Disjoint IDs do not
+establish independent sources, risks or mechanisms.
+
 ## Share a round across teams
 
 Use `minute_pools` to budget a subset separately. For example, add

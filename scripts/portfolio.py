@@ -207,12 +207,35 @@ def _draft_review(draft, feasible, violations):
     return {"ids": draft, "minimum_edits": distance, "alternatives": alternatives, "violations": violations}
 
 
-def analyze_portfolio(plan, raw_rules, *, draft=None):
+def _disjoint_backup(candidates, budget):
+    """Two alternatives, never simultaneous. Only the overall minute limit can change."""
+    minimum = None
+    witnesses = []
+    for left, right in combinations(candidates, 2):
+        if not set(left["ids"]).isdisjoint(right["ids"]):
+            continue
+        cost = max(left["active_minutes_ceiling"], right["active_minutes_ceiling"])
+        if minimum is None or cost < minimum:
+            minimum, witnesses = cost, []
+        if cost == minimum:
+            witnesses.append([left["ids"], right["ids"]])
+    return {"minimum_minutes": minimum, "witnesses": witnesses,
+            "additional_minutes_needed": None if minimum is None else max(0, minimum - budget)}
+
+
+def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
     if plan.get("contract_version") != "unconventional-moves/v0.2":
         raise ValueError("portfolio requires a v0.2 plan with declared experiment bounds")
     moves = sorted(plan["moves"], key=lambda m:m["id"])
     rules = _rules(raw_rules, {m["id"] for m in moves})
     draft_ids = _draft_ids(draft, moves) if draft is not None else None
+    if unavailable is not None:
+        if draft_ids is None:
+            raise ValueError("unavailable moves require a draft")
+        try:
+            unavailable = _draft_ids(unavailable, moves)
+        except ValueError as exc:
+            raise ValueError("unavailable moves must be unique, known move IDs") from exc
     draft_violations = {}
     feasible, nonbudget_candidates, exclusions, sole_blockers = [], [], Counter(), Counter()
     time_candidates = []
@@ -299,7 +322,15 @@ def analyze_portfolio(plan, raw_rules, *, draft=None):
         breakpoints.append({"at_least_mechanisms":breadth,"minimum_minutes":minimum,
                             "additional_minutes_needed":max(0,minimum-rules["max_minutes"]),
                             "witnesses":[r["ids"] for r in options if r["active_minutes_ceiling"]==minimum]})
+    extra = {}
+    if unavailable is not None:
+        lost = set(unavailable)
+        survivors = [row for row in feasible if lost.isdisjoint(row["ids"])]
+        recovery = _draft_review(draft_ids, survivors, draft_violations)
+        extra["draft_recovery"] = {"unavailable": unavailable, "minimum_edits": recovery["minimum_edits"],
+                                   "alternatives": recovery["alternatives"]}
     return {"format":"unconventional-moves.portfolio/v1", "rules":rules,
+            **extra, "disjoint_backup": _disjoint_backup(nonbudget_candidates, rules["max_minutes"]),
             "examined":2**len(moves)-1,"feasible_count":len(feasible),
             "feasible":feasible,"frontier":frontier,"budget_breakpoints":breakpoints,
             "time_tradeoffs": [] if feasible else _time_tradeoffs(time_candidates, rules),
