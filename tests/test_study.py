@@ -137,6 +137,68 @@ class StudyTests(unittest.TestCase):
         self.checkpoint(id="tie", elapsed_hours=0.3, active_minutes=8)
         self.review()
 
+    def test_compare_distinguishes_a_first_hit_from_permission_to_advance(self):
+        self.setup_round(min_measurements=2)
+        self.allocate()
+        self.start()
+        self.checkpoint()
+        first = self.cli("compare", "first")["review_options"]["move-01"]
+        self.assertEqual(first["advance_blockers"], ["insufficient_measurements"])
+        self.assertEqual(first["needed_measurements"], 1)
+        self.assertEqual(first["decisions"], ["iterate", "retire"])
+        self.review(ok=False)
+        self.checkpoint(id="second", elapsed_hours=2, active_minutes=6)
+        ready = self.cli("compare", "first")["review_options"]["move-01"]
+        self.assertEqual(ready["decisions"], ["advance", "iterate", "retire"])
+        self.assertEqual(ready["advance_blockers"], [])
+        self.review()
+        closed = self.cli("compare", "first")["review_options"]["move-01"]
+        self.assertEqual(closed["decisions"], [])
+        self.assertIsNone(closed["capacity_after"])
+
+    def test_advance_preview_follows_parent_adjudication(self):
+        self.setup_round()
+        self.allocate()
+        self.start()
+        self.checkpoint()
+        self.review()
+        self.cli("revise", "first", "child", DESIGN, "--reason", "Retest")
+        self.cli("allocate", "child", "move-01", 10)
+        self.cli("start", "child", "move-01", "--owner", "operator", "--after-hours", "0")
+        self.cli("observe", "child", "move-01", EVIDENCE)
+        self.cli("correct", "first", "move-01", self.evidence["id"], "--expected-value", "2", "--value", "0",
+                 "--by", "owner", "--reason", "Reread", "--reference", "notebook")
+        blocked = self.cli("compare", "child")["review_options"]["move-01"]
+        self.assertEqual(blocked["advance_blockers"], ["pending_adjudication"])
+        review = ("review", "child", "move-01", "advance", "--by", "reviewer", "--reason", "Latest hit")
+        self.cli(*review, ok=False)
+        self.cli("adjudicate", "first", "move-01", "iterate", "--through", "1", "--by", "owner",
+                 "--reason", "Correction", "--reference", "review")
+        self.assertIn("advance", self.cli("compare", "child")["review_options"]["move-01"]["decisions"])
+        self.cli(*review)
+
+    def test_preview_of_independent_actions_matches_real_capacity(self):
+        self.setup_round()
+        self.allocate()
+        self.allocate("move-02", 20)
+        self.start()
+        self.checkpoint(active_minutes=12.25)
+        before = self.db.read_bytes()
+        options = self.cli("compare", "first")["review_options"]
+        self.assertEqual(self.db.read_bytes(), before)
+        stopped = options["move-01"]
+        self.assertEqual((stopped["next_action"], stopped["decisions"]), ("rollback", []))
+        self.assertEqual(stopped["capacity_after"]["remaining_minutes"], "-2.25")
+        self.assertEqual(options["move-02"]["decisions"], ["retire"])
+        self.assertEqual(options["move-02"]["capacity_after"]["free_slots"], 0)
+        self.cli("rollback", "first", "move-01", "--by", "owner", "--action", "removed aid", "--reference", "card")
+        rolled = self.cli("compare", "first")
+        self.assertEqual(stopped["capacity_after"], rolled["capacity"])
+        self.assertEqual(rolled["review_options"]["move-01"]["decisions"], ["iterate", "retire"])
+        self.review("move-02", "retire")
+        self.assertEqual(rolled["review_options"]["move-02"]["capacity_after"],
+                         self.cli("compare", "first")["capacity"])
+
     def test_capacity_separates_slots_from_time_commitments(self):
         self.setup_round()
         self.allocate()

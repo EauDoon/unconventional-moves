@@ -173,6 +173,26 @@ the group leaves a combination that avoids the remaining losses. An empty
 list means there were no feasible combinations to begin with. The rules
 and selection stay unchanged. These are planning scenarios only.
 
+## Which review can I record now?
+
+Run `study DATABASE compare ROUND` and look up the move in `review_options`.
+`decisions` lists the choices available for a new review at this revision.
+A single hit can still leave `needed_measurements` above zero. That number
+counts missing measurements only. Read `advance_blockers` for any other
+conditions, including an unmeasured latest reading or a pending correction
+in the round or its ancestry. An unstarted reservation can only be retired
+in review. A stopped trial needs rollback first. An existing review cannot
+be repeated here.
+
+Each `capacity_after` shows the round if you took only that move's
+`next_action` toward closing it. Every available review decision releases
+the same reservation. Reviewing a trial with six of ten minutes used
+releases four minutes and its active slot. Retiring an unstarted 20-minute
+reservation releases 20 minutes and no slot. Rolling back an overrun frees
+the slot and retains the full recorded cost. Closed trials have no preview.
+Read these projections separately. Comparing never records a decision,
+performs a rollback or authorizes a start.
+
 ## Why a second trial may be blocked
 
 Read `capacity` in `study DATABASE compare ROUND` or the dossier comparison.
