@@ -905,6 +905,24 @@ def render_debrief(plan: dict, observations: object) -> str:
     for key, value in timeline["measurement_summary"].items():
         lines.extend(["- " + key.replace("_", " ") + ": " + markdown_text(value)])
 
+    first = timeline["first_stop_checkpoint"]
+    if first is not None:
+        targets = [row["review"]["target_met"] for row in timeline["checkpoints"]]
+
+        def coverage(values):
+            return (f"{values.count(True)} met, {values.count(False)} missed, "
+                    f"{values.count(None)} unmeasured")
+
+        at_stop = {None: "unmeasured", True: "met", False: "missed"}[targets[first - 1]]
+        spent = limits["stop_accounting"]
+        lines.extend(["", "## Evidence at the stop", "",
+                      "- Before the stop: " + coverage(targets[:first - 1]),
+                      "- At the stop: " + at_stop,
+                      "- After the stop: " + coverage(targets[first:]),
+                      "", f"After the stop, {spent['subsequent_active_minutes']} more active minutes "
+                      f"were reported over {spent['subsequent_elapsed_hours']} elapsed hours. "
+                      "A later measurement cannot reverse a stop."])
+
     def reason_list(reasons: set[str]) -> str:
         return ", ".join(reason.replace("_", " ") for reason in sorted(reasons)) or "none"
 
@@ -988,6 +1006,26 @@ def timeline_csv(plan: dict, observations: object) -> str:
     return spreadsheet_csv(rows)
 
 
+def _stop_accounting(timeline: dict) -> dict | None:
+    first = timeline["first_stop_checkpoint"]
+    if first is None:
+        return None
+    rows = timeline["checkpoints"]
+    stop = rows[first - 1]
+    triggers = {}
+    for row in rows:
+        for reason in row["review"]["reasons"]:
+            triggers.setdefault(reason, row["checkpoint"])
+    result = {"at_stop": {key: stop[key] for key in ("elapsed_hours", "active_minutes")},
+              "first_trigger": triggers}
+    for field in ("elapsed_hours", "active_minutes"):
+        start, end = Decimal(str(stop[field])), Decimal(str(rows[-1][field]))
+        with localcontext() as context:
+            context.prec = _exact_precision(start, end)
+            result["subsequent_" + field] = str(end - start)
+    return result
+
+
 def review_limits(plan: dict, observations: object) -> dict:
     timeline = review_timeline(plan, observations)
     experiment = selected_move(plan)["experiment"]
@@ -1009,6 +1047,7 @@ def review_limits(plan: dict, observations: object) -> dict:
         within = min(minutes, hours * 60)
         overlap = {"within_both_minutes": str(within), "outside_window_minutes": str(minutes - within)}
     return {"plan_sha256": timeline["plan_sha256"], "move_id": timeline["move_id"], "bounds": bounds,
+            "stop_accounting": _stop_accounting(timeline),
             "time_overlap": overlap,
             "decision": timeline["decision"], "reasons": timeline["reasons"],
             "first_stop_checkpoint": timeline["first_stop_checkpoint"],
