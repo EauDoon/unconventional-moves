@@ -39,6 +39,37 @@ class ReconcileHistoryTests(unittest.TestCase):
         self.right.write_bytes(json.dumps(right, sort_keys=True).encode("utf-8"))
         return run("reconcile-history", self.plan, self.left, self.right, *extra)
 
+    def test_combined_timing_pinpoints_a_cross_copy_excess(self):
+        def row(t, m):
+            return dict(self.history[0], elapsed_hours=t, active_minutes=m)
+        left = [row(0, 0), row(1, 5), row(2, 15)]
+        right = [left[0], row(1.1, 12), left[2]]
+        result = json.loads(self.compare(left, right).stdout)["combined_timing"]
+        issue, = result["interval_conflicts"]
+        self.assertEqual(issue["from"], {"left": 2, "right": None})
+        self.assertEqual(issue["to"], {"left": None, "right": 2})
+        self.assertEqual(float(issue["excess_minutes"]), 1)
+        right[1]["active_minutes"] = 11
+        result = json.loads(self.compare(left, right).stdout)["combined_timing"]
+        self.assertEqual(result["status"], "consistent")
+        self.assertFalse(self.saved.exists())
+
+    def test_overlapping_exports_need_two_identical_shared_checkpoints(self):
+        rows = [dict(self.history[0], elapsed_hours=i, active_minutes=5 * i) for i in range(4)]
+        rows[1]["stop_triggered"] = True
+        rows[2]["observed_value"] = None
+        def join(left, right):
+            return self.compare(left, right, "--join-overlap", self.saved)
+        self.assertEqual(join(rows[:2], rows[1:]).returncode, 1)
+        self.assertEqual(join(rows[:3], [dict(rows[1], notes="Changed."), *rows[2:]]).returncode, 1)
+        self.assertFalse(self.saved.exists())
+        result = join(rows[1:], rows[:3])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.saved.read_bytes()), rows)
+        self.assertEqual(json.loads(result.stdout)["recovery"]["sources"][1], {"left": 1, "right": 2})
+        self.assertEqual(join(rows[:3], rows[1:]).returncode, 1)
+        self.assertEqual(json.loads(self.saved.read_bytes()), rows)
+
     def test_recover_gaps_requires_matching_ends_and_replays_interleaved_stops(self):
         first, second = self.history
         second = {**second, "observed_value": None, "stop_triggered": True}

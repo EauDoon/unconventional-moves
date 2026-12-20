@@ -278,6 +278,30 @@ Use `elapsed_differences` to look past a skipped checkpoint. The report pairs re
 
 Equal histories and exact extensions exit 0. An optional save copies the exact bytes of the longer file (the left file for equal histories) to a fresh path, ready for `timeline` or `record --history`. Existing paths are refused. If the records diverge, exit 1 accompanies a report naming the first differing checkpoint and fields. Keep both originals and review that checkpoint before choosing a history. A malformed history or an observation belonging to another plan revision or move fails before a report or file is written. If a history cannot be read, the error names the affected side. For invalid JSON it also gives the line and column. Restore the file from a complete copy before comparing again. For an invalid checkpoint the error identifies the left or right history and the checkpoint number, starting at 1. For an interval error, inspect that checkpoint and the preceding record. A match compares the two supplied histories only. It cannot establish completeness or authorize continuing after a stop.
 
+### Check a combined timeline or join overlapping exports
+
+Read `combined_timing` in the comparison before writing anything.
+A seven-minute increase between hours 1 and 1.1 exceeds the available
+six minutes by one. The report identifies both original positions for
+each end of a bad interval, including any decrease in cumulative minutes.
+Conflicting readings at the same hour need reconciliation first.
+Consistent timing alone cannot establish a common run or authorize a save.
+
+If you have independently confirmed that two exports cover the **same
+run**, you can join rows 1, 2, 3 with rows 2, 3, 4 in either order.
+
+```sh
+python scripts/moves.py reconcile-history draft.json left.json right.json --join-overlap recovered.json
+python scripts/moves.py timeline draft.json recovered.json
+```
+
+The tail of one export must match the head of the other in every field
+for at least two consecutive checkpoints. Each side must also contribute
+new readings. Keep the originals. The command replays the combined history,
+preserves stops and missing measurements, records both source positions,
+and writes only to a new file within the normal history limits.
+For matching endpoints with interior gaps, use the separate option below.
+
 ### Recover missing interior readings from the same run
 
 First compare both copies and confirm from the original records that they

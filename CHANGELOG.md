@@ -11,6 +11,9 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Locate cross-copy timing conflicts and join overlapping checkpoint exports
+  from the same run.
+
 - Account for effort after a stop and separate the measurements available
   at that checkpoint from later evidence.
 
