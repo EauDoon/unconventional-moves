@@ -11,6 +11,9 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Portfolio reports size disjoint alternatives and find replacement sets
+  for a draft when named moves become unavailable.
+
 - Portfolio rules can limit effort by team and count participant-facing trials.
 
 - Portfolio rules support coverage groups and directed move dependencies.
