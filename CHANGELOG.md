@@ -11,6 +11,9 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Account for effort after a stop and separate the measurements available
+  at that checkpoint from later evidence.
+
 - Show time tradeoffs and minimal restoration sets after losing draft options.
 
 - Plan partial team workloads and charge shared setup once per used group.

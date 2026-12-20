@@ -459,6 +459,27 @@ class CheckpointReviewTests(unittest.TestCase):
         self.first.update(elapsed_hours=0.2, active_minutes=2)
         self.second = {**self.first, "elapsed_hours": 0.3, "active_minutes": 8}
 
+    def test_stop_accounting_retains_the_first_trigger_and_later_spend(self):
+        stop = dict(self.first, stop_triggered=True)
+        rows = [stop, self.second, dict(self.second, elapsed_hours=1, active_minutes=21)]
+        report = moves.review_limits(self.plan, rows)["stop_accounting"]
+        self.assertEqual(report["at_stop"], dict(elapsed_hours=0.2, active_minutes=2))
+        self.assertEqual(report["subsequent_active_minutes"], "19")
+        self.assertEqual(report["subsequent_elapsed_hours"], "0.8")
+        self.assertEqual(report["first_trigger"], {
+            "declared_stop_condition_triggered": 1, "active_time_limit_reached": 3})
+        self.assertIsNone(moves.review_limits(self.plan, [self.first])["stop_accounting"])
+
+    def test_debrief_separates_results_at_and_after_a_stop(self):
+        rows = [dict(self.first, observed_value=None),
+                dict(self.second, stop_triggered=True),
+                dict(self.second, elapsed_hours=1, observed_value=1)]
+        report = moves.render_debrief(self.plan, rows)
+        self.assertIn("Before the stop: 0 met, 0 missed, 1 unmeasured", report)
+        self.assertIn("At the stop: met", report)
+        self.assertIn("After the stop: 0 met, 1 missed, 0 unmeasured", report)
+        self.assertNotIn("## Evidence at the stop", moves.render_debrief(self.plan, [self.first]))
+
     def test_decimal_checkpoint_intervals_accept_exact_boundary(self):
         self.assertEqual(len(moves.review_timeline(self.plan, [self.first, self.second])["checkpoints"]), 2)
         with self.assertRaises(ValueError):
