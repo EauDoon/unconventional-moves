@@ -109,13 +109,54 @@ def _representatives(groups, ids, assigned=()):
     return None
 
 
-def _rules(raw, ids):
+def _workload_rules(raw, ceilings):
+    """A team uses part of trial effort. Setup is extra work outside the trials."""
+    result = {}
+    for key in ("team_workloads", "shared_setup"):
+        if key not in raw:
+            continue
+        entries = raw[key]
+        if not isinstance(entries, list) or len(entries) >= 2 ** len(ceilings):
+            raise ValueError(f"{key} needs a bounded list of assignments")
+        result[key] = []
+        seen = set()
+        for i, entry in enumerate(entries, 1):
+            team = key == "team_workloads"
+            fields = {"minutes", "max_minutes"} if team else {"ids", "minutes"}
+            if not isinstance(entry, dict) or set(entry) != fields:
+                raise ValueError(f"invalid {key} entry {i}")
+            if team:
+                charges, limit = entry["minutes"], entry["max_minutes"]
+                if (not isinstance(charges, dict) or not charges
+                        or any(k not in ceilings or type(v) is not int or not 1 <= v <= ceilings[k]
+                               for k, v in charges.items())
+                        or type(limit) is not int or not 0 <= limit <= 7 * 2880):
+                    raise ValueError(f"invalid assigned minutes or limit for team {i}")
+                identity = tuple(sorted(charges.items()))
+                item = {"minutes": dict(identity), "max_minutes": limit}
+            else:
+                ids, minutes = entry["ids"], entry["minutes"]
+                if (not isinstance(ids, list) or not ids or len(ids) > len(ceilings)
+                        or any(type(k) is not str or k not in ceilings for k in ids)
+                        or len(set(ids)) != len(ids) or type(minutes) is not int or not 1 <= minutes <= 2880):
+                    raise ValueError(f"invalid shared setup {i}")
+                identity = tuple(sorted(ids))
+                item = {"ids": list(identity), "minutes": minutes}
+            if identity in seen:
+                raise ValueError(f"duplicate {key} entry {i}")
+            seen.add(identity)
+            result[key].append(item)
+    return result
+
+
+def _rules(raw, ceilings):
+    ids = set(ceilings)
     if not isinstance(raw, dict):
         raise ValueError("portfolio rules must be an object")
     allowed = {"max_minutes", "min_moves", "max_moves", "min_mechanisms", "exposure",
                "max_finish_hours", "required", "excluded", "incompatible",
                "at_least_one_of", "requires", "max_participant_moves", "minute_pools",
-               "group_limits", "distinct_representatives"}
+               "group_limits", "distinct_representatives", "team_workloads", "shared_setup"}
     if raw.keys() - allowed:
         raise ValueError("unrecognized portfolio rule")
     def integer(key, default, low, high):
@@ -151,11 +192,13 @@ def _rules(raw, ids):
         raise ValueError("the same move is both required and excluded")
     extra = _inclusion_rules(raw, ids)
     extra.update(_coverage_rules(raw, ids))
+    extra.update(_workload_rules(raw, ceilings))
+    setup_bound = sum(item["minutes"] for item in extra.get("shared_setup", []))
     if "minute_pools" in raw:
         extra["minute_pools"] = _minute_pools(raw["minute_pools"], ids)
     if "max_participant_moves" in raw:
         extra["max_participant_moves"] = integer("max_participant_moves", 0, 0, len(ids))
-    return {**extra, "max_minutes": integer("max_minutes", None, 0, 7*2880),
+    return {**extra, "max_minutes": integer("max_minutes", None, 0, 7 * 2880 + setup_bound),
             "min_moves": minimum, "max_moves": integer("max_moves",len(ids),minimum,len(ids)),
             "min_mechanisms": integer("min_mechanisms",1,1,len(ids)), "exposure": exposure,
             "max_finish_hours": integer("max_finish_hours",96,1,96),
@@ -278,7 +321,7 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
     if plan.get("contract_version") != "unconventional-moves/v0.2":
         raise ValueError("portfolio requires a v0.2 plan with declared experiment bounds")
     moves = sorted(plan["moves"], key=lambda m:m["id"])
-    rules = _rules(raw_rules, {m["id"] for m in moves})
+    rules = _rules(raw_rules, {m["id"]: m["experiment"]["max_minutes"] for m in moves})
     draft_ids = _draft_ids(draft, moves) if draft is not None else None
     if unavailable is not None:
         if draft_ids is None:
@@ -295,7 +338,9 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
         for subset in combinations(moves, count):
             ids = [m["id"] for m in subset]
             exp = [m["experiment"] for m in subset]
-            effort = sum(e["max_minutes"] for e in exp)
+            setup = sum(item["minutes"] for item in rules.get("shared_setup", [])
+                        if not set(item["ids"]).isdisjoint(ids))
+            effort = setup + sum(e["max_minutes"] for e in exp)
             breadth = len({normalized(m["mechanism"]) for m in subset})
             horizon = max(e["start_within_hours"]+e["duration_hours"] for e in exp)
             failed = {}
@@ -324,6 +369,13 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
                     overruns.append({"ids": pool["ids"], "actual": used, "limit": pool["max_minutes"]})
             if overruns:
                 failed["minute_pools"] = "pool_overrun"
+            workloads = rules.get("team_workloads", [])
+            team_minutes = [sum(team["minutes"].get(k, 0) for k in ids) for team in workloads]
+            over_capacity = [{"team": i, "actual": used, "limit": team["max_minutes"]}
+                             for i, (team, used) in enumerate(zip(workloads, team_minutes), 1)
+                             if used > team["max_minutes"]]
+            if over_capacity:
+                failed["team_workloads"] = "team_overrun"
             missed_limits = []
             for group in rules.get("group_limits", []):
                 actual_count = len(set(group["ids"]).intersection(ids))
@@ -338,6 +390,10 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
             row = {"ids":ids, "move_count":count, "distinct_mechanisms":breadth,
                    "active_minutes_ceiling":effort, "latest_individual_finish_hours":horizon,
                    "includes_selected":plan["selected_move_id"] in ids}
+            if workloads:
+                row["team_minutes"] = team_minutes
+            if rules.get("shared_setup"):
+                row["setup_minutes"] = setup
             if representatives:
                 row["representatives"] = representatives
             if not failed: time_candidates.append(row)
@@ -352,6 +408,8 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
                           "max_participant_moves": participants}
                 draft_violations = {key: {"actual": value, "limit": rules[key]}
                                     for key, value in actual.items() if key in failed}
+                if over_capacity:
+                    draft_violations["team_workloads"] = over_capacity
                 if missed_limits:
                     draft_violations["group_limits"] = missed_limits
                 if representatives is None:
