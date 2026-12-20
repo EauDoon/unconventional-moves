@@ -31,7 +31,7 @@ python scripts/install_skill.py --project path/to/project
 python scripts/install_skill.py --project path/to/project --check
 ```
 
-Codex reads `.agents/skills/unconventional-moves`. For another runtime, use `--dest`; for Claude Code, choose `path/to/project/.claude/skills/unconventional-moves`. The parent of a `--dest` directory must already exist. The installer refuses an existing destination. The installed skill does not need Python, an account or an API key.
+Codex reads `.agents/skills/unconventional-moves`. For another LLM host, use `--dest` and choose the skill directory that host recognizes (for example, `path/to/project/.claude/skills/unconventional-moves` for hosts that read that path). The parent of a `--dest` directory must already exist. The installer refuses an existing destination. The installed skill does not need Python, an account or an API key.
 
 ## What to expect
 
