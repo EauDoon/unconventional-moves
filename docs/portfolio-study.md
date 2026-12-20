@@ -16,6 +16,20 @@ remains. Losing both costs four edits. A null minimum and no alternatives
 mean no recovery fits. Name any unavailable plan move, even a potential
 substitute. The original draft review and feasible sets stay unchanged.
 
+If no replacement fits, compare two independent options in `draft_recovery`.
+For example, at 26 minutes with 01 and 04 unavailable, `time_tradeoffs`
+shows four more minutes would allow 03 plus 05 while keeping both losses.
+The same plan needs twelve more hours if its finish limit is 60 hours.
+All rules except these two time bounds remain in force.
+
+At the original bounds, `restorations` instead shows which unavailable
+options would need to return. Restoring 01 alone allows 01 plus 05, or
+04 alone allows 04 plus 05. Each entry includes every qualifying set for
+that restoration. No entry contains a smaller sufficient restoration.
+Both lists are empty when a replacement already fits. Otherwise an empty
+list means that approach alone cannot restore feasibility. The original
+rules, availability and draft stay unchanged.
+
 For planning before any losses, read `disjoint_backup`. It shows the least
 budget that allows two alternatives with no common move and all tied pairs.
 Here 01 plus 05 costs 25 minutes, and 03 plus 04 costs 27. Budget for the
