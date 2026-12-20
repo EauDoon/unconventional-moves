@@ -39,6 +39,24 @@ IDs per group. A group may have options and still lack a separate assignment.
 Use distinct nonempty groups of known IDs and at most one responsibility
 per move in the plan. Assignment conveys no authorization to run any trial.
 
+## Count partial assignments and shared setup
+
+For a team with five minutes to spare, use
+`"team_workloads": [{"minutes": {"move-01": 3, "move-04": 1}, "max_minutes": 5}]`.
+The pair needs four minutes from the team. Each charge is a positive whole
+number up to that move's effort ceiling. Omit moves that need no team time.
+Each distinct assignment map gets one cap. Teams are independent views of
+the trial effort. Read `team_minutes` in input order and draft overruns
+by team number starting at one. The full effort still counts overall.
+
+For a kit that needs five minutes of preparation, use
+`"shared_setup": [{"ids": ["move-04", "move-05"], "minutes": 5}]`.
+Either trial activates the setup. Together they cost 2 + 5 + 5 = 12 minutes.
+Each distinct group adds its own 1 to 2,880 minutes once to the overall
+effort budget. The budget ceiling rises by the declared setup allowances.
+Setup is separate from team charges, minute pools and trial finish bounds.
+Read `setup_minutes` in each feasible result.
+
 ## Share a round across teams
 
 Use `minute_pools` to budget a subset separately. For example, add

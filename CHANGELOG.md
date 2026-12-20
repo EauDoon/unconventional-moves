@@ -11,6 +11,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Plan partial team workloads and charge shared setup once per used group.
+
 - Portfolio rules support group count ranges and distinct move assignments.
 
 - Portfolio reports size disjoint alternatives and find replacement sets
