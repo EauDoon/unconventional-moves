@@ -330,6 +330,49 @@ def compare(state, key):
             "limitation": LIMITATION}
 
 
+def _review_options(rnd, comparison):
+    """Preview one move at a time. Keep stored comparisons and decisions unchanged."""
+    options = {}
+    for row in comparison["trials"]:
+        key, status = row["move"], row["status"]
+        needed = max(0, comparison["min_measurements"] - row["measurements"])
+        action, decisions, blockers = None, [], []
+        if status == "allocated":
+            action, decisions = "retire", ["retire"]
+            blockers.append("unstarted")
+        elif status == "stopped":
+            action = "rollback"
+            blockers.append("rollback_pending")
+        elif status in ("active", "rolled_back"):
+            action, decisions = "review", ["iterate", "retire"]
+            if row["stop"] is not None:
+                blockers.append("stop_recorded")
+            if comparison["pending_adjudications"]:
+                blockers.append("pending_adjudication")
+            if row["first_interval_conflict"] is not None:
+                blockers.append("interval_conflict")
+            if needed:
+                blockers.append("insufficient_measurements")
+            if not row["target_met"]:
+                blockers.append("unmeasured_latest" if row["latest"] is None else "target_missed")
+            if not blockers:
+                decisions.insert(0, "advance")
+        else:
+            blockers.append("reviewed")
+
+        projected = released = None
+        if action:
+            new_status = "rolled_back" if action == "rollback" else "reviewed"
+            changed = dict(rnd["trials"][key], status=new_status)
+            projected = round_capacity(dict(rnd, trials={**rnd["trials"], key: changed}))
+            saved = exact_minutes([comparison["capacity"]["committed_minutes"],
+                                   Decimal(projected["committed_minutes"]).copy_negate()])
+            released = format(saved, "f")
+        options[key] = {"next_action": action, "decisions": decisions, "advance_blockers": blockers,
+                        "needed_measurements": needed, "released_minutes": released, "capacity_after": projected}
+    return options
+
+
 def edit(state, args):
     op = args.operation
     if op in ("correct", "adjudicate"):
@@ -444,7 +487,8 @@ def operate(args):
                     **{key: state[key] for key in ("fork", "reconciliations") if key in state},
                     "comparisons": {k: compare(state, k) for k in state["rounds"]}, "limitation": LIMITATION}
         if args.operation == "compare":
-            return {"revision": revision, **compare(state, args.round)}
+            report = compare(state, args.round)
+            return {"revision": revision, **report, "review_options": _review_options(round_for(state, args.round), report)}
         if args.operation == "evidence-return":
             result, changes = study_requests.apply_returns(state, revision, args)
         else:

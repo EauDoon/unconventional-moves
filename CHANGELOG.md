@@ -11,6 +11,9 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- See available trial decisions and preview the capacity each review or
+  rollback would release in a study round.
+
 - Locate cross-copy timing conflicts and join overlapping checkpoint exports
   from the same run.
 
