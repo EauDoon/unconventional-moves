@@ -1386,6 +1386,8 @@ def main(argv: list[str] | None = None) -> int:
     portfolio.add_argument("--rules", required=True, type=Path)
     portfolio.add_argument("--draft", action="append", metavar="MOVE_ID",
                            help="Repeat for each proposed move to see failed rules and the fewest additions and removals")
+    portfolio.add_argument("--unavailable", action="append", metavar="MOVE_ID",
+                           help="With --draft, find the nearest alternatives after losing these moves")
     portfolio.add_argument("--output", type=Path)
     index = commands.add_parser("index", help="List move IDs and mechanisms with their plan digest")
     inspect = commands.add_parser("inspect", help="Read one complete move by ID from a validated plan")
@@ -1509,7 +1511,7 @@ def main(argv: list[str] | None = None) -> int:
             emit(json.dumps(result, indent=2) + "\n", args.output)
         elif args.command == "portfolio":
             plan = plan_input(args.plan)
-            report = analyze_portfolio(plan, json_input(args.rules), draft=args.draft)
+            report = analyze_portfolio(plan, json_input(args.rules), draft=args.draft, unavailable=args.unavailable)
             emit(json.dumps({"plan_sha256": plan_digest(plan), **report}, indent=2) + "\n", args.output)
         elif args.command == "index":
             emit(json.dumps(plan_index(plan_input(args.plan)), indent=2) + "\n", args.output)

@@ -16,6 +16,26 @@ class PortfolioTests(unittest.TestCase):
     def setUp(self):
         self.plan = read_plan(PLAN)
 
+    def test_disjoint_backup_needs_the_larger_of_two_individual_budgets(self):
+        rules = {"max_minutes": 26, "min_moves": 2, "max_moves": 2}
+        backup = analyze_portfolio(self.plan, rules)["disjoint_backup"]
+        self.assertEqual(backup, {"minimum_minutes": 27, "additional_minutes_needed": 1,
+                         "witnesses": [[["move-01", "move-05"], ["move-03", "move-04"]]]})
+        required = dict(rules, required=["move-01"])
+        self.assertIsNone(analyze_portfolio(self.plan, required)["disjoint_backup"]["minimum_minutes"])
+
+    def test_draft_recovery_preserves_ties_and_rejects_unknown_losses(self):
+        a, c, d, e = "move-01", "move-03", "move-04", "move-05"
+        rules = {"max_minutes": 30, "min_moves": 2, "max_moves": 2}
+        def recover(lost):
+            return analyze_portfolio(self.plan, rules, draft=[a, d], unavailable=lost)["draft_recovery"]
+        self.assertEqual([row["ids"] for row in recover([a])["alternatives"]], [[c, d], [d, e]])
+        self.assertEqual(recover([a, d])["minimum_edits"], 4)
+        self.assertIsNone(recover([a, c, d])["minimum_edits"])
+        for bad in ([a, a], [], ["missing"]):
+            with self.assertRaises(ValueError):
+                recover(bad)
+
     def test_team_budgets_apply_even_when_the_total_fits(self):
         a, c, d = "move-01", "move-03", "move-04"
         rules = {"max_minutes": 60, "required": [a, d],
