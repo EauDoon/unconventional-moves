@@ -43,6 +43,32 @@ class PortfolioTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             analyze_portfolio(self.plan, dict(rules, distinct_representatives=[[a, c], [c, a]]))
 
+    def test_assigned_workload_preserves_the_overall_ceiling(self):
+        a, b, c, d, e = [m["id"] for m in self.plan["moves"]]
+        pool = {"minutes": {a: 3, c: 4, d: 1, e: 2}, "max_minutes": 5}
+        rules = dict(max_minutes=30, min_moves=2, max_moves=2, team_workloads=[pool])
+        report = analyze_portfolio(self.plan, rules, draft=[c, e])
+        self.assertEqual(report["draft_review"]["violations"]["team_workloads"][0]["actual"], 6)
+        self.assertEqual([r["team_minutes"] for r in report["feasible"]], [[4], [5], [5], [3]])
+        self.assertEqual([r["active_minutes_ceiling"] for r in report["feasible"]], [22, 25, 27, 7])
+        for bad in ({a: 21}, {d: True}, {}, {"unknown": 2}):
+            with self.assertRaises(ValueError):
+                analyze_portfolio(self.plan, dict(rules, team_workloads=[dict(pool, minutes=bad)]))
+
+    def test_setup_charged_once_per_used_group_even_when_groups_overlap(self):
+        a, b, c, d, e = [m["id"] for m in self.plan["moves"]]
+        setup = {"ids": [d, e], "minutes": 5}
+        rules = dict(max_minutes=30, min_moves=2, max_moves=2, shared_setup=[setup])
+        report = analyze_portfolio(self.plan, rules, draft=[c, d])
+        self.assertEqual([r["active_minutes_ceiling"] for r in report["feasible"]], [27, 30, 12])
+        self.assertEqual(report["draft_review"]["violations"]["max_minutes"]["actual"], 32)
+        self.assertEqual(report["disjoint_backup"]["minimum_minutes"], 32)
+        extra = analyze_portfolio(self.plan, dict(rules, shared_setup=[setup, {"ids": [a, d], "minutes": 4}]))
+        self.assertEqual([r["ids"] for r in extra["feasible"]], [[d, e]])
+        self.assertEqual(extra["feasible"][0]["setup_minutes"], 9)
+        with self.assertRaises(ValueError):
+            analyze_portfolio(self.plan, dict(rules, shared_setup=[setup, dict(setup, ids=[e, d])]))
+
     def test_disjoint_backup_needs_the_larger_of_two_individual_budgets(self):
         rules = {"max_minutes": 26, "min_moves": 2, "max_moves": 2}
         backup = analyze_portfolio(self.plan, rules)["disjoint_backup"]
