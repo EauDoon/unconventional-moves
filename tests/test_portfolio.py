@@ -77,6 +77,28 @@ class PortfolioTests(unittest.TestCase):
         required = dict(rules, required=["move-01"])
         self.assertIsNone(analyze_portfolio(self.plan, required)["disjoint_backup"]["minimum_minutes"])
 
+    def test_lost_trials_change_the_time_frontier(self):
+        a, c, d, e = "move-01", "move-03", "move-04", "move-05"
+        rules = dict(min_moves=2, max_moves=2, max_minutes=26, max_finish_hours=60)
+        def recover(**extra):
+            return analyze_portfolio(self.plan, dict(rules, **extra), draft=[a, d],
+                                     unavailable=[a, d])["draft_recovery"]
+        self.assertEqual(recover()["time_tradeoffs"], [
+            dict(additional_finish_hours_needed=12, additional_minutes_needed=4, witnesses=[[c, e]])])
+        self.assertFalse(recover(required=[a])["time_tradeoffs"])
+        self.assertFalse(recover(max_finish_hours=72, max_minutes=30)["time_tradeoffs"])
+
+    def test_minimal_restorations_keep_all_witnesses(self):
+        a, c, d, e = "move-01", "move-03", "move-04", "move-05"
+        rules = dict(min_moves=2, max_moves=2, max_minutes=26)
+        def recover(lost):
+            return analyze_portfolio(self.plan, rules, draft=[a, d], unavailable=lost)["draft_recovery"]
+        self.assertEqual(recover([a, d])["restorations"],
+                         [dict(restore=[a], witnesses=[[a, e]]), dict(restore=[d], witnesses=[[d, e]])])
+        self.assertEqual(recover([a, c, d, e])["restorations"],
+                         [dict(restore=p, witnesses=[p]) for p in [[a, d], [a, e], [d, e]]])
+        self.assertEqual(recover([a])["restorations"], [])
+
     def test_draft_recovery_preserves_ties_and_rejects_unknown_losses(self):
         a, c, d, e = "move-01", "move-03", "move-04", "move-05"
         rules = {"max_minutes": 30, "min_moves": 2, "max_moves": 2}
