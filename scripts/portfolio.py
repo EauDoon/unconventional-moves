@@ -301,6 +301,17 @@ def _draft_review(draft, feasible, violations):
     return {"ids": draft, "minimum_edits": distance, "alternatives": alternatives, "violations": violations}
 
 
+def _restorations(feasible, lost):
+    """Group witnesses by the lost moves they need, omitting redundant restorations."""
+    choices = {}
+    for row in feasible:
+        missing = tuple(sorted(lost.intersection(row["ids"])))
+        choices.setdefault(missing, []).append(row["ids"])
+    return [{"restore": list(group), "witnesses": choices[group]}
+            for group in sorted(choices, key=lambda keys: (len(keys), keys))
+            if group and not any(set(other) < set(group) for other in choices)]
+
+
 def _disjoint_backup(candidates, budget):
     """Two alternatives, never simultaneous. Only the overall minute limit can change."""
     minimum = None
@@ -453,8 +464,13 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
         lost = set(unavailable)
         survivors = [row for row in feasible if lost.isdisjoint(row["ids"])]
         recovery = _draft_review(draft_ids, survivors, draft_violations)
-        extra["draft_recovery"] = {"unavailable": unavailable, "minimum_edits": recovery["minimum_edits"],
-                                   "alternatives": recovery["alternatives"]}
+        remaining = [row for row in time_candidates if lost.isdisjoint(row["ids"])]
+        extra["draft_recovery"] = {
+            "unavailable": unavailable, "minimum_edits": recovery["minimum_edits"],
+            "alternatives": recovery["alternatives"],
+            "time_tradeoffs": [] if survivors else _time_tradeoffs(remaining, rules),
+            "restorations": [] if survivors else _restorations(feasible, lost),
+        }
     return {"format":"unconventional-moves.portfolio/v1", "rules":rules,
             **extra, "disjoint_backup": _disjoint_backup(nonbudget_candidates, rules["max_minutes"]),
             "examined":2**len(moves)-1,"feasible_count":len(feasible),
