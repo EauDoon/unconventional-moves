@@ -11,6 +11,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Portfolio rules can limit effort by team and count participant-facing trials.
+
 - Portfolio rules support coverage groups and directed move dependencies.
   Draft reviews identify missed groups and unsatisfied pairs.
 
