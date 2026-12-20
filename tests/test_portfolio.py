@@ -16,6 +16,33 @@ class PortfolioTests(unittest.TestCase):
     def setUp(self):
         self.plan = read_plan(PLAN)
 
+    def test_group_limits_keep_budget_and_repairs_consistent(self):
+        a, b, c, d, e = [m["id"] for m in self.plan["moves"]]
+        rules = dict(max_minutes=50, min_moves=3, max_moves=3,
+                     group_limits=[{"ids": [a, b, c], "min_moves": 2},
+                                   {"ids": [a, c, d], "max_moves": 2}])
+        report = analyze_portfolio(self.plan, rules, draft=[a, d, e])
+        self.assertEqual([x["ids"] for x in report["feasible"]], [[a, c, e]])
+        self.assertEqual(report["draft_review"]["violations"]["group_limits"][0]["actual"], 1)
+        short = analyze_portfolio(self.plan, dict(rules, max_minutes=49))
+        self.assertFalse(short["feasible"])
+        self.assertEqual(short["budget_breakpoints"][0]["additional_minutes_needed"], 1)
+        for bad in (True, -1, 3):
+            with self.assertRaises(ValueError):
+                analyze_portfolio(self.plan, dict(rules, group_limits=[{"ids": [a, c], "min_moves": bad}]))
+
+    def test_distinct_representatives_retry_a_shared_first_choice(self):
+        a, b, c, d, e = [m["id"] for m in self.plan["moves"]]
+        rules = dict(max_minutes=45, min_moves=2, max_moves=2,
+                     distinct_representatives=[[a, c], [a, d]])
+        report = analyze_portfolio(self.plan, rules, draft=[a, e])
+        feasible = {tuple(row["ids"]): row["representatives"] for row in report["feasible"]}
+        self.assertEqual(feasible[(a, c)], [c, a])
+        self.assertNotIn((a, e), feasible)
+        self.assertIn("distinct_representatives", report["draft_review"]["violations"])
+        with self.assertRaises(ValueError):
+            analyze_portfolio(self.plan, dict(rules, distinct_representatives=[[a, c], [c, a]]))
+
     def test_disjoint_backup_needs_the_larger_of_two_individual_budgets(self):
         rules = {"max_minutes": 26, "min_moves": 2, "max_moves": 2}
         backup = analyze_portfolio(self.plan, rules)["disjoint_backup"]

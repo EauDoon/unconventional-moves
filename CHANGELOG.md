@@ -11,6 +11,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Portfolio rules support group count ranges and distinct move assignments.
+
 - Portfolio reports size disjoint alternatives and find replacement sets
   for a draft when named moves become unavailable.
 
