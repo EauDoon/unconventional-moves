@@ -352,6 +352,20 @@ Selection never ranks or starts a move. It requires a supplied reason and first 
 
 Use `python scripts/moves.py table draft.json --format csv --output portfolio.csv` to compare declared metrics, baselines, targets, start windows, durations, active-time budgets, exposure, and rollback in a spreadsheet. JSON is the default and preserves exact authored strings. CSV uses standard quoting and prefixes all text cells with an apostrophe to prevent spreadsheet formulas; numeric cells remain numeric. Each row retains its plan digest, declared-selection flag, and pending human-review state. Original move order is preserved; different metrics cannot be ranked as if their numbers were comparable.
 
+### Work and evidence after a stop
+
+The `limits` report includes `stop_accounting` for the first checkpoint
+where a stop was recorded. It captures the counters at that checkpoint,
+the first checkpoint for each reason, and the extra time and effort
+reported strictly after it. No recorded stop gives null. A final stop
+has zero subsequent time. The exact instant of a stop between observations
+is unknown.
+
+The debrief separates target hits, misses and missing values before and
+after the stop. The observation at the stop is separate. A later success
+does not change an earlier decision. These counts describe checkpoints,
+not independent trials.
+
 ## Experiment debrief
 
 Use `python scripts/moves.py debrief draft.json checkpoints.json --output debrief.md` for a review copy with the selected hypothesis, each reported observation and note, missing measurements, target regressions, earlier stops, remaining bounds, rollback, and declared sources. Each checkpoint separates new stop reasons from all stops still in effect. A missing reading is unmeasured. A later target hit leaves earlier stops in effect. Authored Markdown and HTML are escaped. The complete history is validated before rendering. Learning questions remain human judgments; the report neither invents conclusions nor records approval, completed rollback, consent verification, or a decision to run another trial.
