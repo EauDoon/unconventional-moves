@@ -161,6 +161,10 @@ Use `--max-finish-hours 48` when the experiment must finish within 48 hours of p
 
 For each move, `latest_start_to_fit_hours` gives the last start inside its declared window that would meet the finish deadline. At a 24-hour deadline, a 14-hour experiment with a 12-hour start window needs to start by hour 10 (`earlier_start_needed`). A 26-hour experiment has no possible start inside the deadline (`duration_exceeds_deadline`, with a null start). Both miss the conservative screen. A move whose full window fits reports `fits`. These calculations apply to the finish deadline alone. Other filters still apply, and the screen leaves the plan and selection intact.
 
+If you are busy for the first two hours, add `--available-after-hours 2` (0 to 48). A window closing at hour 1 is excluded as `start_window_closed`. A window closing exactly at hour 2 still works. All hours count from the same planning time.
+
+When one workstation must serve two experiments, add `--serial-pairs`. The report lists both orders when both work. Each experiment must pass the individual screen, including the full-window deadline if supplied. The first starts when you are free (hour 0 by default), and the second starts immediately after its full duration. Their combined active minutes must fit `--max-minutes`. For example, starting a four-hour experiment at hour 2 leaves room for one whose start window closes at hour 6. Check setup time, compatibility and consent separately before acting.
+
 ## Declared source dates
 
 Audit declared source dates against a reference date and age threshold you choose:
