@@ -11,6 +11,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Screen out experiments whose start windows close before you are free.
+- Check which pairs can run back to back on a shared active-time budget.
 - Compare fallback plans that share the fewest moves within budget.
 - Find the extra time each team would need to restore a feasible portfolio.
 
