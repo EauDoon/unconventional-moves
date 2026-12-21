@@ -312,6 +312,28 @@ def _restorations(feasible, lost):
             if group and not any(set(other) < set(group) for other in choices)]
 
 
+def _combined_tradeoffs(candidates, lost, rules):
+    """Keep mixed remedies only when no simpler option covers the same losses and limits."""
+    groups = {}
+    for row in candidates:
+        restore = tuple(key for key in row["ids"] if key in lost)
+        hours = max(0, row["latest_individual_finish_hours"] - rules["max_finish_hours"])
+        minutes = max(0, row["active_minutes_ceiling"] - rules["max_minutes"])
+        groups.setdefault((restore, hours, minutes), []).append(row["ids"])
+
+    result = []
+    for key in sorted(groups, key=lambda item: (len(item[0]), *item)):
+        restore, hours, minutes = key
+        if not restore or not (hours or minutes):
+            continue  # Single remedies already have their own lists, but can dominate mixed ones.
+        if any(other != key and set(other[0]).issubset(restore)
+               and other[1] <= hours and other[2] <= minutes for other in groups):
+            continue
+        result.append({"restore": list(restore), "additional_finish_hours_needed": hours,
+                       "additional_minutes_needed": minutes, "witnesses": groups[key]})
+    return result
+
+
 def _disjoint_backup(candidates, budget):
     """Two alternatives, never simultaneous. Only the overall minute limit can change."""
     minimum = None
@@ -470,6 +492,7 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
             "alternatives": recovery["alternatives"],
             "time_tradeoffs": [] if survivors else _time_tradeoffs(remaining, rules),
             "restorations": [] if survivors else _restorations(feasible, lost),
+            "combined_tradeoffs": [] if survivors else _combined_tradeoffs(time_candidates, lost, rules),
         }
     return {"format":"unconventional-moves.portfolio/v1", "rules":rules,
             **extra, "disjoint_backup": _disjoint_backup(nonbudget_candidates, rules["max_minutes"]),
