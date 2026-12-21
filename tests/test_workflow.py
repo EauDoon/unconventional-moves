@@ -705,6 +705,34 @@ class FullWorkflowTests(unittest.TestCase):
             ])
             self.assertEqual(path.read_bytes(), original)
 
+    def test_screen_checks_delayed_starts_and_each_order_under_a_shared_budget(self):
+        plan = bounded_example()
+        slots = [(2, 4, 20), (6, 5, 40), (4, 3, 25), (1, 1, 2), (9, 2, 5)]
+        for move, (start, duration, minutes) in zip(plan["moves"], slots):
+            move["experiment"].update(start_within_hours=start, duration_hours=duration, max_minutes=minutes)
+        plan["moves"][4]["experiment"]["exposure"] = "consenting_participants"
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "plan.json"
+            path.write_text(json.dumps(plan))
+            original = path.read_bytes()
+            args = ("screen", path, "--exposure", "self_only", "--max-finish-hours", "11")
+            legacy = json.loads(self.run_cli(*args, "--max-minutes", "60").stdout)
+            self.assertNotIn("serial_pairs", legacy)
+            result = self.run_cli(*args, "--max-minutes", "60", "--available-after-hours", "2")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual(report["matching_move_ids"], ["move-01", "move-02", "move-03"])
+            self.assertEqual(report["excluded"][0]["reasons"], ["start_window_closed"])
+            for minutes in (59, 60):
+                result = self.run_cli(*args, "--max-minutes", minutes, "--available-after-hours", "2",
+                                      "--serial-pairs")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                expected = [{"move_ids": ["move-01", "move-02"], "start_hours": [2, 6],
+                             "finish_hours": 11, "max_minutes": 60}]
+                self.assertEqual(json.loads(result.stdout)["serial_pairs"], expected if minutes == 60 else [])
+            self.assertEqual(self.run_cli(*args, "--max-minutes", 60, "--available-after-hours", 49).returncode, 2)
+            self.assertEqual(path.read_bytes(), original)
+
     def test_screen_fits_full_declared_window_to_deadline(self):
         with tempfile.TemporaryDirectory() as td:
             plan = bounded_example()
