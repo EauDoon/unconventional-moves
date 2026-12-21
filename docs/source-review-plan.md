@@ -117,6 +117,26 @@ separately. Different source groupings, effort estimates or availability
 can change the recommendation; the report neither authenticates the records
 nor establishes statistical independence.
 
+## What fits before the next review?
+
+When the full plan exceeds a proven budget limit or some necessary
+sources are unavailable, supply `--budget` and read `partial_plan`.
+It maximizes the number of completely supported hours on the decisive
+side of the rule, then minimizes additional effort. It includes hours
+already supported by checked groups and charges only for new checks.
+
+In the A, B+C, B+D example, a budget of five can support just one hour.
+Checking A costs three, leaving two unused. A budget of two buys no
+complete hour. The main worklist still shows what the full decision
+would require. A partial plan never marks evidence checked or changes
+the conclusion.
+
+Read `review_groups`, `effort` and `supporting_hours` together. When
+`proven` is false this is one affordable choice. The search uses only
+nodes left under the original limit. If the full plan already fits,
+the budget finding is undetermined or no decision can be assessed,
+there is no partial plan.
+
 After checking a group, update its status and reference in a **new** sheet,
 retain the new digest and rerun the plan. Keep the reviewed map and sheet,
 their byte digests, original rule inputs, the study archive and the resulting
