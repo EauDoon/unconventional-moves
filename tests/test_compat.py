@@ -39,6 +39,29 @@ class ReconcileHistoryTests(unittest.TestCase):
         self.right.write_bytes(json.dumps(right, sort_keys=True).encode("utf-8"))
         return run("reconcile-history", self.plan, self.left, self.right, *extra)
 
+    def test_preview_distinguishes_gap_recovery_overlap_and_unanchored_exports(self):
+        a, b, c, d, e = [dict(self.history[0], elapsed_hours=i, active_minutes=i) for i in range(5)]
+        def preview(left, right):
+            result = self.compare(left, right)
+            self.assertEqual(result.returncode, 1)
+            self.assertFalse(self.saved.exists())
+            return json.loads(result.stdout)["recovery_preview"]
+        self.assertEqual(preview([a,b,d], [a,c,d])["operation"], "--recover-gaps")
+        self.assertEqual(preview([a,b,c], [b,c,d])["operation"], "--join-overlap")
+        self.assertIsNone(preview([a,b,c], [c,d,e])["operation"])
+        self.assertIsNone(preview([a,b,d], [a,dict(c, active_minutes=0),d])["operation"])
+
+    def test_stop_changes_how_an_unchanged_later_checkpoint_is_reviewed(self):
+        row = dict(self.history[0], elapsed_hours=1, active_minutes=1, consent_confirmed=True,
+                   stop_triggered=False, notes="Private synthetic notes.")
+        last = dict(row, elapsed_hours=2)
+        result = self.compare([row,last], [dict(row, stop_triggered=True),last])
+        report = json.loads(result.stdout)
+        self.assertEqual([r["elapsed_hours"] for r in report["review_differences"]], [1, 2])
+        self.assertTrue(report["review_differences"][1]["right"]["after_stop"])
+        self.assertNotIn(row["notes"], result.stdout)
+        self.assertIsNone(report["recovery_preview"]["operation"])
+
     def test_combined_timing_pinpoints_a_cross_copy_excess(self):
         def row(t, m):
             return dict(self.history[0], elapsed_hours=t, active_minutes=m)
