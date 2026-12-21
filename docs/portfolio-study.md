@@ -47,6 +47,13 @@ extra minute would be necessary. A null minimum means no increase in the
 overall budget suffices. All other rules stay fixed. Disjoint IDs do not
 establish independent sources, risks or mechanisms.
 
+For a fallback within the current budget, read `backup_pairs`. Each plan
+must have a move the other lacks. Pairs share the fewest possible moves,
+then need the least time for the more expensive plan. All ties appear.
+With the example rules, 01 plus 04 and 01 plus 05 both fit. Losing 01
+would break both plans. An empty list means there is no qualifying pair.
+These checks use the original plan before any draft losses.
+
 ## Give teams separate coverage
 
 Add `"group_limits": [{"ids": ["move-01", "move-02", "move-03"], "min_moves": 2}]`
@@ -71,6 +78,13 @@ number up to that move's effort ceiling. Omit moves that need no team time.
 Each distinct assignment map gets one cap. Teams are independent views of
 the trial effort. Read `team_minutes` in input order and draft overruns
 by team number starting at one. The full effort still counts overall.
+
+If no set fits, `team_relief` shows which team caps alone could change
+to make a set possible. Read `additional_minutes` in team order. For
+example, [1, 4] and [3, 0] offer two choices. [3, 4] would ask for
+unnecessary time and is omitted. Each choice includes its qualifying
+sets. The overall budget, finish limit and other rules still apply.
+An empty list means a set already fits or team time alone cannot help.
 
 For a kit that needs five minutes of preparation, use
 `"shared_setup": [{"ids": ["move-04", "move-05"], "minutes": 5}]`.
