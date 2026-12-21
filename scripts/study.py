@@ -373,6 +373,35 @@ def _review_options(rnd, comparison):
     return options
 
 
+def _capacity_recovery(rnd, capacity):
+    """Find minimal closing actions that leave a reserved trial with time and a slot."""
+    reserved = {key for key, trial in rnd["trials"].items() if trial["status"] == "allocated"}
+    if not reserved or not capacity["blockers"]:
+        return []
+    trials = rnd["trials"]
+    actions = {"active": "review", "stopped": "rollback", "allocated": "retire"}
+    keys = sorted(key for key, trial in trials.items() if trial["status"] in actions)
+    results, sufficient = [], []
+    # At most seven trials. Test smaller groups first so every sufficient subset is known.
+    for count in range(1, len(keys)):
+        for group in combinations(keys, count):
+            keep = reserved.difference(group)
+            if not keep or any(done.issubset(group) for done in sufficient):
+                continue
+            projected = trials.copy()
+            steps = {"review": [], "rollback": [], "retire": []}
+            for key in group:
+                action = actions[trials[key]["status"]]
+                steps[action].append(key)
+                status = "rolled_back" if action == "rollback" else "reviewed"
+                projected[key] = dict(trials[key], status=status)
+            after = round_capacity(dict(rnd, trials=projected))
+            if not after["blockers"]:
+                sufficient.append(set(group))
+                results.append({**steps, "keep": sorted(keep), "capacity_after": after})
+    return results
+
+
 def edit(state, args):
     op = args.operation
     if op in ("correct", "adjudicate"):
@@ -488,7 +517,9 @@ def operate(args):
                     "comparisons": {k: compare(state, k) for k in state["rounds"]}, "limitation": LIMITATION}
         if args.operation == "compare":
             report = compare(state, args.round)
-            return {"revision": revision, **report, "review_options": _review_options(round_for(state, args.round), report)}
+            rnd = round_for(state, args.round)
+            return {"revision": revision, **report, "review_options": _review_options(rnd, report),
+                    "capacity_recovery": _capacity_recovery(rnd, report["capacity"])}
         if args.operation == "evidence-return":
             result, changes = study_requests.apply_returns(state, revision, args)
         else:

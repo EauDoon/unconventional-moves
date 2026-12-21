@@ -222,6 +222,44 @@ class StudyTests(unittest.TestCase):
         self.assertEqual((after["committed_minutes"], after["remaining_minutes"], after["blockers"]),
                          ("12.25", "17.75", []))
 
+    def test_combined_reviews_can_free_a_slot_and_keep_the_last_reservation(self):
+        self.setup_round(max_active=3)
+        a, b, c, d = ("move-01", "move-02", "move-03", "move-04")
+        for key, minutes in zip((a, b, c, d), (10, 10, 8, 2)):
+            self.allocate(key, minutes)
+        for key in (a, b, c):
+            self.start(key)
+        for key, used in zip((a, b, c), (14.25, 7, 6)):
+            self.checkpoint(key, active_minutes=used)
+        saved = self.db.read_bytes()
+        result = self.cli("compare", "first")
+        self.assertEqual(self.db.read_bytes(), saved)
+        self.assertEqual(result["budget_recovery"]["options"], [])
+        self.review(b, "iterate")
+        self.assertEqual(self.cli("compare", "first")["capacity"]["remaining_minutes"], "-1.25")
+        self.review(c, "retire")
+        after = self.cli("compare", "first")
+        self.assertEqual(result["capacity_recovery"], [
+            dict(review=[b, c], rollback=[], retire=[], keep=[d], capacity_after=after["capacity"])])
+        self.assertEqual(after["capacity"]["remaining_minutes"], "0.75")
+        self.assertEqual(after["capacity"]["pending_rollback"], [a])
+        self.assertEqual(after["capacity_recovery"], [])
+
+    def test_capacity_recovery_requires_both_a_free_slot_and_a_kept_trial(self):
+        self.setup_round(max_minutes=14)
+        self.allocate()
+        self.allocate("move-02", 2)
+        self.allocate("move-03", 2)
+        self.start()
+        self.checkpoint(active_minutes=12)
+        options = self.cli("compare", "first")["capacity_recovery"]
+        self.assertEqual([item["retire"] for item in options], [["move-02"], ["move-03"]])
+        self.assertEqual([item["rollback"] for item in options], [["move-01"], ["move-01"]])
+        self.assertTrue(all(item["capacity_after"]["remaining_minutes"] == "0" for item in options))
+        self.review("move-02", "retire")
+        self.review("move-03", "retire")
+        self.assertEqual(self.cli("compare", "first")["capacity_recovery"], [])
+
     def test_overrun_options_preserve_unstarted_trials_and_other_gates(self):
         self.setup_round()
         for number, minutes in enumerate((10, 13, 3, 2, 2), 1):
