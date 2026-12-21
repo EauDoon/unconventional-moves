@@ -11,6 +11,10 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Find draft repairs that need both a restored move and more time.
+- Preview sets of reviews, rollbacks and retirements that free time and
+  a slot while retaining an unstarted trial.
+
 - See available trial decisions and preview the capacity each review or
   rollback would release in a study round.
 

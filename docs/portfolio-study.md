@@ -30,6 +30,15 @@ Both lists are empty when a replacement already fits. Otherwise an empty
 list means that approach alone cannot restore feasibility. The original
 rules, availability and draft stay unchanged.
 
+When both availability and time need to change, check `combined_tradeoffs`.
+For example, require move-01, mark it unavailable, ask for exactly two moves
+and allow 22 minutes with a 60-hour finish limit. Restoring move-01 alone
+cannot work. Extending the deadline alone cannot work either. Restore 01
+and add 12 hours to the deadline and 01 plus 04 fits the original minutes.
+Each row names the moves to restore, both time increases and all tied sets.
+A row is omitted if a subset of its restorations suffices with equal or
+smaller increases to both limits. The report never changes a rule.
+
 For planning before any losses, read `disjoint_backup`. It shows the least
 budget that allows two alternatives with no common move and all tied pairs.
 Here 01 plus 05 costs 25 minutes, and 03 plus 04 costs 27. Budget for the
@@ -234,6 +243,22 @@ deficit if every unstarted reservation were retired. The entire
 calculations leave active and stopped trials in place and change no records.
 Check occupied slots and pending rollbacks separately. An actual retirement
 requires a review and a reason.
+
+### How can I free both time and a slot?
+
+Read `capacity_recovery` in `study DATABASE compare ROUND`. In a 30-minute
+round with three slots, reserve 10, 10, 8 and 2 minutes. Start the first
+three and record 14.25, 7 and 6 minutes used. The first trial stops.
+Reviewing either active trial alone leaves a deficit. Reviewing both
+frees 5 minutes, leaving 0.75 minutes and two slots while keeping the
+fourth trial reserved. The first trial still needs rollback.
+
+Each option lists the active trials to review, stopped trials to roll
+back and unstarted trials to retire. Removing any action from that option
+would leave too little time or no slot. Check `keep` and `capacity_after`
+before deciding. An empty list means either capacity already fits or no
+such option retains an unstarted trial. These previews do not write a
+decision, clear other requirements or authorize starting a trial.
 
 ## A complete synthetic round
 

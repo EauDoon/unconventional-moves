@@ -88,6 +88,28 @@ class PortfolioTests(unittest.TestCase):
         self.assertFalse(recover(required=[a])["time_tradeoffs"])
         self.assertFalse(recover(max_finish_hours=72, max_minutes=30)["time_tradeoffs"])
 
+    def test_restoring_a_required_move_can_still_need_a_time_extension(self):
+        a, b, c, d, e = [m["id"] for m in self.plan["moves"]]
+        rules = dict(min_moves=2, max_moves=2, max_minutes=22, max_finish_hours=60, required=[a])
+
+        def options(lost, **changes):
+            report = analyze_portfolio(self.plan, dict(rules, **changes), draft=[a, d], unavailable=lost)
+            return report["draft_recovery"]["combined_tradeoffs"]
+
+        self.assertEqual(options([a]), [dict(restore=[a], additional_minutes_needed=0,
+                                             additional_finish_hours_needed=12, witnesses=[[a, d]])])
+        # A smaller restoration at higher cost and a larger one at lower cost both matter.
+        self.assertEqual(options([a, d]), [
+            dict(restore=[a], additional_minutes_needed=3, additional_finish_hours_needed=12,
+                 witnesses=[[a, e]]),
+            dict(restore=[a, d], additional_minutes_needed=0, additional_finish_hours_needed=12,
+                 witnesses=[[a, d]])])
+        self.assertEqual(options([a], max_finish_hours=72), [])
+        self.assertEqual(options([a], excluded=[b, c, d, e]), [])
+        self.assertEqual(options([a], required=[], max_minutes=7), [])
+        self.plan["moves"][4]["experiment"]["max_minutes"] = 2
+        self.assertEqual(options([a])[0]["witnesses"], [[a, d], [a, e]])
+
     def test_minimal_restorations_keep_all_witnesses(self):
         a, c, d, e = "move-01", "move-03", "move-04", "move-05"
         rules = dict(min_moves=2, max_moves=2, max_minutes=26)
