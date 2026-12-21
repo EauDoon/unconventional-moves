@@ -299,6 +299,20 @@ Use `elapsed_differences` to look past a skipped checkpoint. The report pairs re
 
 Equal histories and exact extensions exit 0. An optional save copies the exact bytes of the longer file (the left file for equal histories) to a fresh path, ready for `timeline` or `record --history`. Existing paths are refused. If the records diverge, exit 1 accompanies a report naming the first differing checkpoint and fields. Keep both originals and review that checkpoint before choosing a history. A malformed history or an observation belonging to another plan revision or move fails before a report or file is written. If a history cannot be read, the error names the affected side. For invalid JSON it also gives the line and column. Restore the file from a complete copy before comparing again. For an invalid checkpoint the error identifies the left or right history and the checkpoint number, starting at 1. For an interval error, inspect that checkpoint and the preceding record. A match compares the two supplied histories only. It cannot establish completeness or authorize continuing after a stop.
 
+Read `review_differences` to compare each shared hour's target result,
+stop reasons and whether it fell after a stop. A matching later reading
+can have different context if one copy includes an earlier stop. Check
+`elapsed_differences` as well for missing rows or changes to the original
+observations. Neither comparison reproduces notes or chooses a winner.
+
+Before writing a file, check `recovery_preview.operation`. Exact copies
+and extensions use `--save-history`. For gaps and overlaps, the comparison
+replays the combined sequence and reports its measurement summary,
+decision and first stop if the normal recovery checks pass. A null
+operation explains why recovery is blocked. A preview cannot establish
+a shared run or verify a destination. Confirm the originals before
+using a recovery option with a new path. Divergent copies still exit 1.
+
 ### Check a combined timeline or join overlapping exports
 
 Read `combined_timing` in the comparison before writing anything.
