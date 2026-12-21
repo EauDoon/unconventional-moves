@@ -366,6 +366,42 @@ def measurement_context(experiment: dict, observed: int | float | None) -> dict:
     return result
 
 
+def _selection_switch(before, after):
+    if not before.get("selected_move_id") or not after.get("selected_move_id"):
+        return None
+    if before["selected_move_id"] == after["selected_move_id"]:
+        return None
+    left, right = selected_move(before), selected_move(after)
+
+    def choice(move):
+        return {"move_id": move["id"], "stop_condition": move["stop_condition"],
+                "experiment": move["experiment"]}
+
+    return {"before": choice(left), "after": choice(right),
+            "time_delta": {key: right["experiment"][key] - left["experiment"][key]
+                           for key in ("start_within_hours", "duration_hours", "max_minutes")}}
+
+
+def _support_changes(before, after):
+    def groups(plan):
+        claims = {}
+        for index, row in enumerate(plan["sources"], 1):
+            documents = claims.setdefault(row["supports"], {})
+            documents.setdefault(_citation_url_key(row["url"]), []).append(index)
+        return claims
+
+    old, new = groups(before), groups(after)
+    changes = []
+    for claim in dict.fromkeys([*old, *new]):
+        left, right = old.get(claim, {}), new.get(claim, {})
+        if left.keys() != right.keys():
+            changes.append({"supports": claim,
+                            "removed": [indices for url, indices in left.items() if url not in right],
+                            "added": [indices for url, indices in right.items() if url not in left],
+                            "retained_documents": len(left.keys() & right.keys())})
+    return changes
+
+
 def compare_plans(before: dict, after: dict) -> dict:
     old = {move["id"]: move for move in before["moves"]}
     new = {move["id"]: move for move in after["moves"]}
@@ -408,6 +444,8 @@ def compare_plans(before: dict, after: dict) -> dict:
     move_order_changed = [move_id for move_id in old if move_id in new] != [move_id for move_id in new if move_id in old]
     return {"before_sha256": plan_digest(before), "after_sha256": plan_digest(after),
             "added_move_ids": sorted(new.keys() - old.keys()), "removed_move_ids": sorted(old.keys() - new.keys()),
+            "selection_switch": _selection_switch(before, after),
+            "support_changes": _support_changes(before, after),
             "move_order_changed": move_order_changed, "changed_moves": changed, "metadata_changes": metadata,
             "review_triggers": triggers, "observation_binding_changed": plan_digest(before) != plan_digest(after),
             "limitation": "A changed plan needs renewed review. Differences do not establish improvement."}
