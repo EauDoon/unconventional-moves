@@ -16,6 +16,36 @@ class PortfolioTests(unittest.TestCase):
     def setUp(self):
         self.plan = read_plan(PLAN)
 
+    def test_backup_reports_shared_dependency_without_counting_nested_sets(self):
+        rules = json.loads((ROOT / "examples/portfolio-rules.json").read_text(encoding="utf-8"))
+        report = analyze_portfolio(self.plan, rules)
+        self.assertIsNone(report["disjoint_backup"]["minimum_minutes"])
+        self.assertEqual(report["backup_pairs"], [
+            {"shared": ["move-01"], "plans": [["move-01", "move-04"], ["move-01", "move-05"]],
+             "minimum_minutes": 25}])
+        # Only one alternative remains at a tighter budget.
+        self.assertEqual(analyze_portfolio(self.plan, dict(rules, max_minutes=23))["backup_pairs"], [])
+        nested = dict(rules, required=["move-01", "move-04"])
+        self.assertEqual(analyze_portfolio(self.plan, nested)["backup_pairs"], [])
+
+    def test_team_relief_preserves_each_other_limit_and_distinct_tradeoffs(self):
+        rules = json.loads((ROOT / "examples/portfolio-rules.json").read_text(encoding="utf-8"))
+        rules["team_workloads"] = [
+            {"minutes": {"move-01": 7, "move-04": 2}, "max_minutes": 6},
+            {"minutes": {"move-05": 4}, "max_minutes": 0}]
+        report = analyze_portfolio(self.plan, rules)
+        self.assertEqual(report["feasible_count"], 0)
+        self.assertEqual(report["team_relief"], [
+            {"additional_minutes": [1, 4], "witnesses": [["move-01", "move-05"]]},
+            {"additional_minutes": [3, 0], "witnesses": [["move-01", "move-04"]]}])
+        self.assertEqual(analyze_portfolio(self.plan, dict(rules, max_minutes=21))["team_relief"], [])
+        for item in report["team_relief"]:
+            adjusted = [dict(team, max_minutes=team["max_minutes"] + extra)
+                        for team, extra in zip(rules["team_workloads"], item["additional_minutes"])]
+            fixed = analyze_portfolio(self.plan, dict(rules, team_workloads=adjusted))
+            self.assertEqual([row["ids"] for row in fixed["feasible"]], item["witnesses"])
+            self.assertEqual(fixed["team_relief"], [])
+
     def test_group_limits_keep_budget_and_repairs_consistent(self):
         a, b, c, d, e = [m["id"] for m in self.plan["moves"]]
         rules = dict(max_minutes=50, min_moves=3, max_moves=3,

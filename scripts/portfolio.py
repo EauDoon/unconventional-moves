@@ -350,6 +350,31 @@ def _disjoint_backup(candidates, budget):
             "additional_minutes_needed": None if minimum is None else max(0, minimum - budget)}
 
 
+def _backup_pairs(feasible):
+    """Minimize shared moves, then the effort needed for either alternative."""
+    best, pairs = None, []
+    for left, right in combinations(feasible, 2):
+        a, b = set(left["ids"]), set(right["ids"])
+        if a <= b or b <= a:
+            continue
+        cost = max(left["active_minutes_ceiling"], right["active_minutes_ceiling"])
+        score = (len(a & b), cost)
+        if best is None or score < best:
+            best, pairs = score, []
+        if score == best:
+            pairs.append({"shared": sorted(a & b), "plans": [left["ids"], right["ids"]],
+                          "minimum_minutes": cost})
+    return pairs
+
+
+def _team_relief(options):
+    """Keep all incomparable increases, grouping alternative sets at each point."""
+    return [{"additional_minutes": list(gaps), "witnesses": options[gaps]}
+            for gaps in sorted(options)
+            if not any(other != gaps and all(a <= b for a, b in zip(other, gaps))
+                       for other in options)]
+
+
 def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
     if plan.get("contract_version") != "unconventional-moves/v0.2":
         raise ValueError("portfolio requires a v0.2 plan with declared experiment bounds")
@@ -365,6 +390,7 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
             raise ValueError("unavailable moves must be unique, known move IDs") from exc
     draft_violations = {}
     feasible, nonbudget_candidates, exclusions, sole_blockers = [], [], Counter(), Counter()
+    team_options = {}
     time_candidates = []
     violations = []
     for count in range(1,len(moves)+1):
@@ -433,6 +459,10 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
             if horizon > rules["max_finish_hours"]: failed["max_finish_hours"] = "individual_finish_bound"
             if not failed: nonbudget_candidates.append(row)
             if effort > rules["max_minutes"]: failed["max_minutes"] = "effort_budget"
+            if set(failed) == {"team_workloads"}:
+                gaps = tuple(max(0, used - team["max_minutes"])
+                             for team, used in zip(workloads, team_minutes))
+                team_options.setdefault(gaps, []).append(ids)
             flags = list(failed.values())
             if ids == draft_ids:
                 # Reuse the actual exclusion decisions, including both time limits.
@@ -496,6 +526,8 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
         }
     return {"format":"unconventional-moves.portfolio/v1", "rules":rules,
             **extra, "disjoint_backup": _disjoint_backup(nonbudget_candidates, rules["max_minutes"]),
+            "backup_pairs": _backup_pairs(feasible),
+            "team_relief": [] if feasible else _team_relief(team_options),
             "examined":2**len(moves)-1,"feasible_count":len(feasible),
             "feasible":feasible,"frontier":frontier,"budget_breakpoints":breakpoints,
             "time_tradeoffs": [] if feasible else _time_tradeoffs(time_candidates, rules),
