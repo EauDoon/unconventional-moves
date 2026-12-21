@@ -11,6 +11,9 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Compare fallback plans that share the fewest moves within budget.
+- Find the extra time each team would need to restore a feasible portfolio.
+
 - Find draft repairs that need both a restored move and more time.
 - Preview sets of reviews, rollbacks and retirements that free time and
   a slot while retaining an unstarted trial.
