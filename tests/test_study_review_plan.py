@@ -82,6 +82,28 @@ class ReviewPlannerTests(unittest.TestCase):
         self.assertEqual(self.recommendation("--budget", 5)["budget_status"], "over_budget")
         self.assertEqual(fixture.sha(self.db), before)
 
+    def test_partial_plan_keeps_the_required_worklist_and_evidence_separate(self):
+        self.create()
+        before = fixture.sha(self.db)
+        result = self.recommendation("--budget", 5)
+        self.assertEqual(result["review_groups"], ["B", "C", "D"])
+        self.assertEqual(result["budget_status"], "over_budget")
+        plan = result["partial_plan"]
+        self.assertEqual((plan["review_groups"], plan["effort"], plan["supporting_hours"]), (["A"], 3, ["1"]))
+        self.assertTrue(plan["proven"])
+        self.assertEqual(self.recommendation("--budget", 2)["partial_plan"]["supporting_hours"], [])
+        self.assertNotIn("partial_plan", self.recommendation("--budget", 6))
+        bounded = self.recommendation("--budget", 4, "--max-nodes", 0)["partial_plan"]
+        self.assertFalse(bounded["proven"])
+        self.assertEqual(bounded["search_nodes"], 0)
+        self.price_sheet(checked=["A"], unavailable=["B"])
+        limited = self.recommendation("--budget", 0)
+        self.assertEqual(limited["status"], "insufficient_available")
+        self.assertEqual(limited["partial_plan"]["supporting_hours"], ["1"])
+        self.assertEqual(limited["partial_plan"]["review_groups"], [])
+        self.assertIsNone(limited["after_recommended"])
+        self.assertEqual(fixture.sha(self.db), before)
+
     def test_negative_certificate_retains_missing_hour_in_denominator(self):
         self.create(values=(0, 0, 0), hours=(1, 2, 3, 4))
         r = self.recommendation("--budget", 8)
@@ -168,6 +190,27 @@ class ReviewPlannerTests(unittest.TestCase):
 
 
 class SolverTests(unittest.TestCase):
+    def test_partial_support_matches_every_affordable_source_subset(self):
+        rng = random.Random(71)
+        for _ in range(100):
+            prices = {g: rng.randrange(1, 8) for g in "abcde"}
+            needs = [(str(i), frozenset(rng.sample(list(prices), rng.randrange(4)))) for i in range(6)]
+            budget = rng.randrange(14)
+            checked = {"a"}
+            candidates = []
+            for size in range(len(prices) + 1):
+                for subset in itertools.combinations(prices, size):
+                    spent = sum(prices[g] for g in subset)
+                    if spent <= budget:
+                        candidates.append((sum(s <= checked.union(subset) for _, s in needs), -spent))
+            report = study_review_plan.partial_plan(needs, checked, prices, budget, 10000)
+            self.assertTrue(report["proven"])
+            paid = set(report["review_groups"])
+            self.assertFalse(paid & checked)
+            self.assertEqual(report["effort"], sum(prices[g] for g in paid))
+            self.assertEqual(report["supporting_hours"], [h for h, s in needs if s <= checked | paid])
+            self.assertEqual((len(report["supporting_hours"]), -report["effort"]), max(candidates))
+
     def test_solutions_and_bounds_against_exhaustive_source_subsets(self):
         rng = random.Random(31)
         for _ in range(180):

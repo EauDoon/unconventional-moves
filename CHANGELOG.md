@@ -11,6 +11,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Choose the most complete hours to support when the full source review cannot fit.
+
 - Preview checkpoint recovery and replay its measurement and stop history before saving.
 - Show where conflicting copies change target results or later stop context.
 - Compare selected experiment commitments when a revision switches moves.
