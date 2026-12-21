@@ -1210,9 +1210,49 @@ def _overlap(left, right):
     return False
 
 
+def _replay_combined(plan, left, right):
+    # Each input was checked in order. Cross-copy intervals still need their own replay.
+    recovered, sources = _combined_rows(left, right)
+    try:
+        timeline = review_timeline(plan, recovered)
+    except ValueError as exc:
+        raise ValueError(f"combined history: {exc}") from exc
+    text = json.dumps(recovered, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
+    if len(text.encode("utf-8")) > MAX_PLAN_BYTES:
+        raise ValueError("combined history exceeds the supported JSON byte limit")
+    return recovered, sources, timeline, text
+
+
+def _matching_ends(left, right):
+    return (min(len(left), len(right)) >= 2 and _same_json(left[0], right[0])
+            and _same_json(left[-1], right[-1]))
+
+
+def _recovery_preview(plan, left, right, relationship, timing):
+    if relationship != "diverged":
+        return {"operation": "--save-history", "checkpoints": max(len(left), len(right))}
+    if timing["status"] != "consistent":
+        return {"operation": None, "reason": timing["status"]}
+    if _matching_ends(left, right):
+        operation = "--recover-gaps"
+    elif _overlap(left, right) or _overlap(right, left):
+        operation = "--join-overlap"
+    else:
+        return {"operation": None, "reason": "insufficient_shared_checkpoints"}
+    try:
+        rows, _, timeline, _ = _replay_combined(plan, left, right)
+    except ValueError as exc:
+        return {"operation": None, "reason": str(exc)}
+    return {"operation": operation, "checkpoints": len(rows),
+            "decision": timeline["decision"], "first_stop_checkpoint": timeline["first_stop_checkpoint"],
+            "measurement_summary": timeline["measurement_summary"]}
+
+
 def reconcile_history(plan: dict, left: list, right: list) -> dict:
     """Compare two ordered observation files bound to one selected experiment."""
     move = selected_move(plan)
+
+    reviews = {}
 
     def summarize(history: list, side: str) -> dict:
         # An empty restored history has no observation to bind or review.
@@ -1220,6 +1260,11 @@ def reconcile_history(plan: dict, left: list, right: list) -> dict:
             timeline = review_timeline(plan, history) if history else None
         except ValueError as exc:
             raise ValueError(f"{side} history: {exc}") from exc
+        reviews[side] = {
+            row["elapsed_hours"]: {"target_met": row["review"]["target_met"],
+                                   "reasons": row["review"]["reasons"], "after_stop": row["after_stop"]}
+            for row in (timeline["checkpoints"] if timeline else [])
+        }
         return {"checkpoints": len(history), "observations_sha256": plan_digest({"observations": history}),
                 "decision": timeline["decision"] if timeline else "human_review_required",
                 "reasons": timeline["reasons"] if timeline else [],
@@ -1235,8 +1280,12 @@ def reconcile_history(plan: dict, left: list, right: list) -> dict:
     left_at = {row["elapsed_hours"]: i for i, row in enumerate(left, 1)}
     right_at = {row["elapsed_hours"]: i for i, row in enumerate(right, 1)}
     elapsed_differences = []
+    review_differences = []
     for hour in sorted(left_at.keys() | right_at.keys()):
         a, b = left_at.get(hour), right_at.get(hour)
+        if a and b and reviews["left"][hour] != reviews["right"][hour]:
+            review_differences.append({"elapsed_hours": hour, "left_checkpoint": a, "right_checkpoint": b,
+                                       "left": reviews["left"][hour], "right": reviews["right"][hour]})
         fields = changed_fields(left[a-1], right[b-1]) if a and b else []
         if fields or a is None or b is None:
             elapsed_differences.append({"elapsed_hours": hour, "left_checkpoint": a,
@@ -1258,9 +1307,11 @@ def reconcile_history(plan: dict, left: list, right: list) -> dict:
         relationship = "left_extends_right"
     else:
         relationship = "right_extends_left"
+    timing = _combined_timing(left, right, elapsed_differences)
     return {"plan_sha256": plan_digest(plan), "move_id": move["id"],
             "relationship": relationship, "common_checkpoints": common, "first_difference": difference,
-            "combined_timing": _combined_timing(left, right, elapsed_differences),
+            "combined_timing": timing, "review_differences": review_differences,
+            "recovery_preview": _recovery_preview(plan, left, right, relationship, timing),
             "elapsed_differences": elapsed_differences, "left": left_summary, "right": right_summary}
 
 
@@ -1270,22 +1321,13 @@ def recover_history(plan: dict, left: list, right: list, output: Path, *, overla
     if overlap:
         if not (_overlap(left, right) or _overlap(right, left)):
             raise ValueError("need two or more identical overlapping checkpoints and new rows on both ends")
-    elif (len(left) < 2 or len(right) < 2 or not _same_json(left[0], right[0])
-            or not _same_json(left[-1], right[-1])):
+    elif not _matching_ends(left, right):
         raise ValueError("gap recovery requires matching first and last checkpoints at distinct hours")
     for diff in report["elapsed_differences"]:
         if diff["fields"]:
             raise ValueError(f"conflicting checkpoints at hour {diff['elapsed_hours']}: " + ", ".join(diff["fields"]))
 
-    # Each input was checked in order. Cross-copy intervals still need their own replay.
-    recovered, sources = _combined_rows(left, right)
-    try:
-        timeline = review_timeline(plan, recovered)
-    except ValueError as exc:
-        raise ValueError(f"combined history: {exc}") from exc
-    text = json.dumps(recovered, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
-    if len(text.encode("utf-8")) > MAX_PLAN_BYTES:
-        raise ValueError("combined history exceeds the supported JSON byte limit")
+    recovered, sources, timeline, text = _replay_combined(plan, left, right)
     report["recovery"] = {"sources": sources,
                           "observations_sha256": plan_digest({"observations": recovered}),
                           "decision": timeline["decision"], "reasons": timeline["reasons"],
