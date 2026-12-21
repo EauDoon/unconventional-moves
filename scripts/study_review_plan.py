@@ -102,6 +102,39 @@ def optimize(needs, required, prices, limit):
     return sorted(best), {"lower": lower, "upper": upper, "proven": lower == upper}, visited
 
 
+def partial_plan(decisive, checked, prices, budget, limit):
+    """Maximize supported hours, breaking ties by additional effort."""
+    needs = [(hour, groups - checked) for hour, groups in decisive]
+
+    def cost(groups):
+        return sum(prices[g] for g in groups)
+
+    # Paying for a group outside the union of supported hours cannot help.
+    # Duplicates matter for coverage, but need only one search branch.
+    patterns = sorted({s for _, s in needs if s and cost(s) <= budget},
+                      key=lambda s: (cost(s), sorted(s)))
+    best = patterns[0] if patterns else frozenset()
+    hours = [hour for hour, s in needs if s <= best]
+    spent = cost(best)
+    pending = [(0, frozenset())] if patterns else []
+    visited = 0
+    while pending and visited < limit:
+        index, groups = pending.pop()
+        visited += 1
+        amount = cost(groups)
+        covered = [hour for hour, s in needs if s <= groups]
+        if (len(covered), -amount) > (len(hours), -spent):
+            best, hours, spent = groups, covered, amount
+        if index == len(patterns):
+            continue
+        pending.append((index + 1, groups))
+        larger = groups | patterns[index]
+        if larger != groups and cost(larger) <= budget:
+            pending.append((index + 1, larger))
+    return {"review_groups": sorted(best), "effort": spent, "supporting_hours": hours,
+            "proven": not pending, "search_nodes": visited}
+
+
 def plan(report, rows, ledger, budget, limit):
     names = set(ledger)
     checked = {g for g in names if ledger[g]["status"] == "checked"}
@@ -122,16 +155,19 @@ def plan(report, rows, ledger, budget, limit):
         required = len(rows) - required + 1
         classification = "below"
     answer["support_goal"] = {"classification": classification, "hours_needed": required}
-    if possible["status"] != status:
-        return {**answer, "status": "insufficient_available"}
     decisive = [(row["elapsed_hours"], frozenset(row["groups"])) for row in rows
                 if row["classification"] == classification and unavailable.isdisjoint(row["groups"])]
+    prices = {g: e["effort"] for g, e in ledger.items()}
+    if possible["status"] != status:
+        if budget is not None:
+            answer["partial_plan"] = partial_plan(decisive, checked, prices, budget, limit)
+        return {**answer, "status": "insufficient_available"}
     if current["status"] == status:
         selected, bounds, visited = [], {"lower": 0, "upper": 0, "proven": True}, 0
         outcome = "supported_now"
     else:
         needs = [support - checked for _, support in decisive]
-        selected, bounds, visited = optimize(needs, required, {g: e["effort"] for g, e in ledger.items()}, limit)
+        selected, bounds, visited = optimize(needs, required, prices, limit)
         outcome = "optimal" if bounds["proven"] else "bounded"
     prospective = checked.union(selected)
     if budget is not None:
@@ -139,6 +175,7 @@ def plan(report, rows, ledger, budget, limit):
             answer["budget_status"] = "within_budget"
         elif bounds["lower"] > budget:
             answer["budget_status"] = "over_budget"
+            answer["partial_plan"] = partial_plan(decisive, checked, prices, budget, limit - visited)
         else:
             answer["budget_status"] = "undetermined"
     return {**answer, "status": outcome, "cost": bounds, "review_groups": selected, "search_nodes": visited,
