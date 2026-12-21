@@ -241,6 +241,40 @@ class CheckpointReviewTests(unittest.TestCase):
             {"supports": "practice", "sources": [4, 5], "within_at_start": [4], "within_at_end": [4],
              "first_uncovered": None}]})
 
+    def test_document_withdrawal_and_daily_claim_reviews(self):
+        self.plan["sources"] = [
+            {"title": "Synthetic citation", "url": "https://example.org/" + path, "supports": claim,
+             "date": "2026-12-" + day, "publisher": pub}
+            for claim, day, path, pub in [("A", "10", "one#A", "X"), ("A", "09", "two", "Y"),
+                                        ("B", "10", "one#B", "X"), ("B", "08", "three", "Z"),
+                                        ("C", "07", "four", "W"), ("D", "12", "five", "Z")]]
+        run = fixtures.FullWorkflowTests().run_cli
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td, "plan.json")
+            path.write_text(json.dumps(self.plan), encoding="utf-8")
+            args = ("sources", path, "--as-of", "2026-12-10", "--max-age-days", "3",
+                    "--review-through", "2026-12-13")
+            baseline = json.loads(run(*args).stdout)
+            cmd = (*args, "--without-document", "3", "--reviews-per-day", "1")
+            result = run(*cmd)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual(report["review_window"]["claims"], baseline["review_window"]["claims"])
+            loss = report["document_loss"]
+            self.assertEqual(loss["excluded_sources"], [1, 3])
+            self.assertEqual([row["first_uncovered"] for row in loss["claims"]],
+                             ["2026-12-13", "2026-12-12", "2026-12-11", "2026-12-10"])
+            self.assertEqual([r["claim"] for r in loss["schedule"]["reviews"]], [4, 3, 2, 1])
+            joint = json.loads(run(*cmd, "--without-document", "2").stdout)["document_loss"]
+            self.assertEqual(joint["schedule"]["minimum_daily_capacity"], 2)
+            self.assertEqual([r["review_on"] for r in joint["schedule"]["reviews"]],
+                             ["2026-12-10", None, "2026-12-11", "2026-12-12"])
+            out = Path(td, "unused.json")
+            for flag, value in (("--without-document", "7"), ("--reviews-per-day", "0")):
+                self.assertNotEqual(run(*args, flag, value, "--output", out).returncode, 0)
+                self.assertFalse(out.exists())
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), self.plan)
+
     def test_cli_reports_first_publisher_shortfall_before_the_last_source_expires(self):
         self.plan["sources"] = [
             {"title": "Synthetic citation", "url": f"https://example.test/{i}", "supports": claim,
