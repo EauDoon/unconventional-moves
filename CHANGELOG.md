@@ -11,6 +11,9 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Compare selected experiment commitments when a revision switches moves.
+- Trace added and removed supporting documents by claim across revisions.
+
 - Project joint document losses across all claims sharing those URLs.
 - Allocate daily review slots and calculate the capacity each deadline requires.
 - Screen out experiments whose start windows close before you are free.

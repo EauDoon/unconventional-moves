@@ -13,6 +13,27 @@ import moves
 
 
 class CheckpointReviewTests(unittest.TestCase):
+    def test_selection_switch_compares_choices_even_when_moves_are_unchanged(self):
+        self.plan["moves"][1]["experiment"]["max_minutes"] = 40
+        revised = dict(self.plan, selected_move_id="move-02", moves=self.plan["moves"][::-1])
+        result = moves.compare_plans(self.plan, revised)
+        self.assertEqual(result["changed_moves"], [])
+        impact = result["selection_switch"]
+        self.assertEqual(impact["time_delta"]["max_minutes"], 20)
+        self.assertEqual(impact["after"]["stop_condition"], self.plan["moves"][1]["stop_condition"])
+        self.assertIsNone(moves.compare_plans(self.plan, self.plan)["selection_switch"])
+        self.assertIsNone(moves.compare_plans(fixtures.example(), self.plan)["selection_switch"])
+
+    def test_revision_tracks_document_replacement_by_claim(self):
+        a = dict(title="Synthetic note", url="https://example.org/a", supports="First")
+        b = dict(a, supports="Other")
+        before = dict(self.plan, sources=[a, b, dict(a, url=a["url"] + "#2")])
+        after = dict(self.plan, sources=[dict(b, url="https://EXAMPLE.org:443/a#3"),
+                                       dict(a, url=a["url"] + "?new")])
+        self.assertEqual(moves.compare_plans(before, after)["support_changes"], [
+            dict(supports="First", removed=[[1, 3]], added=[[2]], retained_documents=0)])
+        self.assertEqual(moves.compare_plans(before, dict(before, sources=[b, a]))["support_changes"], [])
+
     def test_timeline_csv_preserves_missing_measurements_and_earlier_stops(self):
         observations = [{**self.first, "observed_value": None, "stop_triggered": True}, self.second]
         original = copy.deepcopy(observations)
