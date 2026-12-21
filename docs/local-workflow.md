@@ -209,6 +209,23 @@ Blank names do not count. The existing publisher grouping rules apply.
 These are declared labels only. Different labels can refer to the same
 organization or URL. Check the sources before relying on them.
 
+### Plan for unavailable documents and limited review time
+
+Add `--without-document 3` to the calendar to model a missing document.
+The separate `document_loss` window excludes citation 3 and all positions
+sharing its URL under the grouping rules above. Repeat the flag for joint
+loss. The baseline stays intact. A claim that loses all support stays in
+the report with its original positions and a review due today.
+
+Add `--reviews-per-day 2` to allocate two claim reviews per calendar day.
+Each schedule starts on the reference day. It includes one review per
+claim by its first uncovered day, or by the first publisher shortfall
+when a minimum is set. Ties follow claim order. A null `review_on` marks
+a missed deadline and leaves later slots available. Check
+`minimum_daily_capacity` for the smallest constant daily limit that fits
+every deadline. Without an end date, only today's needs count.
+A slot does not establish fresh evidence or confirm a reviewer.
+
 ### Find claims that depend on one publisher
 
 With `--min-publishers`, read `review_window.single_publisher_losses`

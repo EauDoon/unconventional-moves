@@ -11,6 +11,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Project joint document losses across all claims sharing those URLs.
+- Allocate daily review slots and calculate the capacity each deadline requires.
 - Screen out experiments whose start windows close before you are free.
 - Check which pairs can run back to back on a shared active-time budget.
 - Compare fallback plans that share the fewest moves within budget.

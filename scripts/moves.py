@@ -830,8 +830,30 @@ def source_review_window(plan: dict, sources: list, reference: date, through: da
     return result
 
 
+def _review_schedule(claims, reference, capacity):
+    """One review per claim. Earlier deadlines get first use of equal daily slots."""
+    deadlines = []
+    for index, row in enumerate(claims, 1):
+        due = row.get("publisher_coverage", {}).get("first_below_minimum", row["first_uncovered"])
+        if due is not None:
+            deadlines.append((due, index))
+    booked = minimum = 0
+    reviews = []
+    for count, (due, index) in enumerate(sorted(deadlines), 1):
+        days = (date.fromisoformat(due) - reference).days + 1
+        # Each prefix of the queue must fit by its deadline.
+        minimum = max(minimum, (count + days - 1) // days)
+        slot = None
+        if booked < days * capacity:
+            slot = (reference + timedelta(days=booked // capacity)).isoformat()
+            booked += 1
+        reviews.append({"claim": index, "due": due, "review_on": slot})
+    return {"reviews_per_day": capacity, "minimum_daily_capacity": minimum,
+            "unscheduled": len(reviews) - booked, "reviews": reviews}
+
+
 def audit_sources(plan: dict, as_of: str, max_age_days: int, review_through: str | None = None,
-                  min_publishers: int | None = None) -> dict:
+                  min_publishers: int | None = None, *, without_document=(), reviews_per_day=None) -> dict:
     reference = iso_date(as_of)
     if type(max_age_days) is not int or not 0 <= max_age_days <= 36500:
         raise ValueError("max age must be an integer from 0 to 36500 days")
@@ -858,9 +880,26 @@ def audit_sources(plan: dict, as_of: str, max_age_days: int, review_through: str
             "independence_review_required": any(len(indices) > 1 for indices in [*urls.values(), *publishers.values()]),
             "sources": sources, "sources_absent": not sources, "human_verification_required": True,
             "limitation": "Dates are user-declared. No URL was opened and no publisher, claim, relevance, or actual currency was verified."}
-    if review_through is not None or min_publishers is not None:
+    if reviews_per_day is not None and (type(reviews_per_day) is not int or reviews_per_day < 1):
+        raise ValueError("reviews per day must be a positive integer")
+    if review_through is not None or min_publishers is not None or without_document or reviews_per_day:
         through = reference if review_through is None else iso_date(review_through)
-        report["review_window"] = source_review_window(plan, sources, reference, through, max_age_days, min_publishers)
+
+        def project(rows):
+            window = source_review_window(plan, rows, reference, through, max_age_days, min_publishers)
+            if reviews_per_day:
+                window["schedule"] = _review_schedule(window["claims"], reference, reviews_per_day)
+            return window
+
+        report["review_window"] = project(sources)
+        if without_document:
+            positions = set(without_document)
+            if any(type(n) is not int or not 1 <= n <= len(sources) for n in positions):
+                raise ValueError("without-document requires an existing one-based source position")
+            excluded = {n for group in urls.values() if positions.intersection(group) for n in group}
+            # Preserve the original claim order and citation positions even for a complete loss.
+            remaining = [dict(row, status="excluded") if row["source"] in excluded else row for row in sources]
+            report["document_loss"] = {"excluded_sources": sorted(excluded), **project(remaining)}
     return report
 
 
@@ -1459,6 +1498,10 @@ def main(argv: list[str] | None = None) -> int:
                          help="show when each declared claim loses all currently in-window citations through this date")
     sources.add_argument("--min-publishers", type=int,
                          help="check this publisher minimum per claim and show the effect of losing each publisher")
+    sources.add_argument("--without-document", type=int, action="append", default=[], metavar="N",
+                         help="project loss of a source and all citations sharing its URL, repeat for joint loss")
+    sources.add_argument("--reviews-per-day", type=int,
+                         help="schedule one review per claim with a projected shortfall")
     sources.add_argument("--output", type=Path)
     screen = commands.add_parser("screen", help="Shortlist declared bounds without ranking or selecting moves")
     screen.add_argument("plan", type=Path)
@@ -1608,7 +1651,8 @@ def main(argv: list[str] | None = None) -> int:
             emit(json.dumps(result, indent=2) + "\n", args.output)
         elif args.command == "sources":
             result = audit_sources(plan_input(args.plan), args.as_of, args.max_age_days,
-                                   args.review_through, args.min_publishers)
+                                   args.review_through, args.min_publishers,
+                                   without_document=args.without_document, reviews_per_day=args.reviews_per_day)
             emit(json.dumps(result, indent=2) + "\n", args.output)
         elif args.command == "limits":
             result = review_limits(plan_input(args.plan), json_input(args.observations))
