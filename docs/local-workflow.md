@@ -423,6 +423,21 @@ python scripts/moves.py compare draft.json revised.json --output changes.json
 
 The report matches moves by ID and distinguishes reordering from content changes. `move_order_changed` means that moves kept in both revisions changed their relative order; an added or removed move appears in `added_move_ids` or `removed_move_ids` and is not reported as a reorder. The report shows before/after values for changed experiment bounds, sources, selected action, and goal. Keep IDs stable when revising a move. Replacing a mechanism entirely can justify a new ID. Review any changed limits or exposure before another trial. A diff reports change, not improvement.
 
+When a v0.2 selection switches to another move, read `selection_switch`
+even if the moves themselves did not change. It compares the two chosen
+experiments and their stop conditions. Each time delta is the new bound
+minus the old one. Compare the metrics and rollback instructions before
+revising the test. The report does not transfer observations. An unchanged
+selection or a revision without a declared selection gives null.
+
+For a citation review, use `support_changes`. Each row groups documents
+by exact claim text using the same URL rules as `sources`. Removed groups
+list one-based positions in the old revision, added groups in the new one.
+If a claim lost documents with none retained, check whether it was dropped,
+reworded or given entirely new support. Reordering, duplicate citations
+and title or date edits alone do not change the set of documents. Check
+`metadata_changes` for those edits. No links are opened or verified.
+
 ## Replay a complete synthetic history
 
 From a fresh extracted package root, run these commands with unused output names:
