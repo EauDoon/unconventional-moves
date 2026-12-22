@@ -730,7 +730,14 @@ def screen_moves(plan: dict, max_minutes: int, exposure: str,
             if finish > max_finish_hours:
                 reasons.append("latest_finish_exceeds_ceiling")
                 finish_status = "earlier_start_needed" if latest_start_to_fit >= 0 else "duration_exceeds_deadline"
-            finish_windows.append({"move_id": move["id"], "latest_finish_hours": finish,
+            availability = {}
+            if available_after_hours is not None:
+                availability["available_start_range"] = (
+                    [available_after_hours, latest_start_to_fit]
+                    if available_after_hours <= latest_start_to_fit else None)
+                availability["hours_too_late"] = (max(0, available_after_hours - latest_start_to_fit)
+                                                  if latest_start_to_fit >= 0 else None)
+            finish_windows.append({**availability, "move_id": move["id"], "latest_finish_hours": finish,
                                    "hours_to_spare": max_finish_hours - finish, "finish_status": finish_status,
                                    "latest_start_to_fit_hours": latest_start_to_fit if latest_start_to_fit >= 0 else None})
         if reasons:
