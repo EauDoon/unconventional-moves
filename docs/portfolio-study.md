@@ -54,6 +54,13 @@ With the example rules, 01 plus 04 and 01 plus 05 both fit. Losing 01
 would break both plans. An empty list means there is no qualifying pair.
 These checks use the original plan before any draft losses.
 
+After declaring losses, read `draft_recovery.backup_pairs` and
+`draft_recovery.disjoint_backup` instead. Both exclude unavailable moves,
+including possible substitutes. The first works within the current budget.
+The second shows the least budget that could fund either of two disjoint
+alternatives while keeping every other rule. Under the example rules,
+losing 04 leaves just 01 plus 05. There is a recovery but no second plan.
+
 ## Give teams separate coverage
 
 Add `"group_limits": [{"ids": ["move-01", "move-02", "move-03"], "min_moves": 2}]`

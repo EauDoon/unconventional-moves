@@ -11,6 +11,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Intersect the first available start with the finish deadline and recalculate fallback pairs after declared losses.
+
 - Choose the most complete hours to support when the full source review cannot fit.
 
 - Preview checkpoint recovery and replay its measurement and stop history before saving.
