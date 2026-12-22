@@ -163,6 +163,13 @@ For each move, `latest_start_to_fit_hours` gives the last start inside its decla
 
 If you are busy for the first two hours, add `--available-after-hours 2` (0 to 48). A window closing at hour 1 is excluded as `start_window_closed`. A window closing exactly at hour 2 still works. All hours count from the same planning time.
 
+When both availability and a finish deadline are supplied, check
+`available_start_range` for the inclusive hours when you can actually start.
+A 48-hour test due in 60 hours can start at hour 12 but no later. Availability
+at hour 13 returns a null range and `hours_too_late` of 1. If even an immediate
+start misses the deadline, both fields are null. A possible earlier start
+does not change the conservative shortlist or relax any other filter.
+
 When one workstation must serve two experiments, add `--serial-pairs`. The report lists both orders when both work. Each experiment must pass the individual screen, including the full-window deadline if supplied. The first starts when you are free (hour 0 by default), and the second starts immediately after its full duration. Their combined active minutes must fit `--max-minutes`. For example, starting a four-hour experiment at hour 2 leaves room for one whose start window closes at hour 6. Check setup time, compatibility and consent separately before acting.
 
 ## Declared source dates

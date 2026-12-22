@@ -705,6 +705,19 @@ class FullWorkflowTests(unittest.TestCase):
             ])
             self.assertEqual(path.read_bytes(), original)
 
+    def test_available_start_range_intersects_deadline_without_relaxing_screen(self):
+        plan = ROOT / "examples/bounded-plan.json"
+        for first, last in [(11, 12), (12, 12), (13, None), (25, None)]:
+            result = self.run_cli("screen", plan, "--exposure", "self_only", "--max-minutes", 60,
+                                  "--max-finish-hours", 60, "--available-after-hours", first)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual(report["matching_move_ids"], [])
+            for row in report["finish_windows"]:
+                self.assertEqual(row["available_start_range"], [first, last] if last else None)
+                self.assertEqual(row["latest_start_to_fit_hours"], 12)
+                self.assertEqual(row["hours_too_late"], max(0, first - 12))
+
     def test_screen_checks_delayed_starts_and_each_order_under_a_shared_budget(self):
         plan = bounded_example()
         slots = [(2, 4, 20), (6, 5, 40), (4, 3, 25), (1, 1, 2), (9, 2, 5)]

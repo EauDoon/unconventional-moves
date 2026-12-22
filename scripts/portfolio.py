@@ -520,6 +520,9 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
         extra["draft_recovery"] = {
             "unavailable": unavailable, "minimum_edits": recovery["minimum_edits"],
             "alternatives": recovery["alternatives"],
+            "backup_pairs": _backup_pairs(survivors),
+            "disjoint_backup": _disjoint_backup(
+                [row for row in nonbudget_candidates if lost.isdisjoint(row["ids"])], rules["max_minutes"]),
             "time_tradeoffs": [] if survivors else _time_tradeoffs(remaining, rules),
             "restorations": [] if survivors else _restorations(feasible, lost),
             "combined_tradeoffs": [] if survivors else _combined_tradeoffs(time_candidates, lost, rules),
