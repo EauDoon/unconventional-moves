@@ -163,6 +163,22 @@ class PortfolioTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 recover(bad)
 
+    def test_backups_after_losses_exclude_lost_moves_and_keep_original_results(self):
+        a, c, d, e = "move-01", "move-03", "move-04", "move-05"
+        rules = {"max_minutes": 30, "min_moves": 2, "max_moves": 2}
+        def recovery(lost):
+            return analyze_portfolio(self.plan, rules, draft=[a, d], unavailable=lost)["draft_recovery"]
+        remaining = recovery([a])
+        self.assertEqual(remaining["backup_pairs"], [{"shared": [d], "plans": [[c, d], [d, e]],
+                                                     "minimum_minutes": 27}])
+        self.assertEqual(recovery([a, d])["backup_pairs"], [])
+        self.assertEqual(recovery([a, c, d])["backup_pairs"], [])
+        # All four survivors are needed. The 40-minute trial must share its
+        # set with at least the 2-minute trial. The other two fit in 30.
+        self.assertEqual(remaining["disjoint_backup"]["minimum_minutes"], max(40 + 2, 25 + 5))
+        self.assertEqual(remaining["disjoint_backup"]["witnesses"], [[["move-02", d], [c, e]]])
+        self.assertIsNone(recovery([a, d])["disjoint_backup"]["minimum_minutes"])
+
     def test_team_budgets_apply_even_when_the_total_fits(self):
         a, c, d = "move-01", "move-03", "move-04"
         rules = {"max_minutes": 60, "required": [a, d],
