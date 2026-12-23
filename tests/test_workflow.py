@@ -1,4 +1,6 @@
+import contextlib
 import copy
+import io
 import json
 import os
 import subprocess
@@ -6,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -985,6 +988,26 @@ class CheckRunnerTests(unittest.TestCase):
                          "python evals/runner.py"):
             self.assertIn(expected, listed)
         self.assertTrue(listed[-1].startswith("python scripts/package.py --output "))
+
+    def test_parallel_runner_reports_failures_and_uncollected_files(self):
+        import check
+        good = "import unittest\nclass T(unittest.TestCase):\n    def test_a(self): pass\n"
+        cases = {"all pass": ({"test_a.py": good, "test_b.py": good}, 0, "Ran 2 tests from 2 files"),
+                 "one fails": ({"test_a.py": good, "test_b.py": good.replace("pass", "self.fail()")}, 1,
+                               "Failing test files: test_b.py"),
+                 "not importable": ({"test_a.py": good, "test_b.py": "import missing_module_x\n"}, 1,
+                                    "Failing test files: test_b.py"),
+                 "no tests collected": ({"test_a.py": good, "test_b.py": ""}, 1, "Failing test files: test_b.py"),
+                 "no files": ({}, 1, "none were found")}
+        for name, (files, code, message) in cases.items():
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as td:
+                (Path(td) / "tests").mkdir()
+                for filename, body in files.items():
+                    (Path(td) / "tests" / filename).write_text(body, encoding="utf-8")
+                output = io.StringIO()
+                with mock.patch.object(check, "ROOT", Path(td)), contextlib.redirect_stdout(output):
+                    self.assertEqual(check.run_unit_tests([sys.executable, "-B"], 2), code, output.getvalue())
+                self.assertIn(message, output.getvalue())
 
     def test_contributor_docs_and_ci_use_the_check_runner(self):
         for name in ("README.md", "CONTRIBUTING.md"):

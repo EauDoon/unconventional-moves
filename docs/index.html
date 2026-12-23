@@ -1,0 +1,757 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Compare the ideas from an Unconventional Moves answer, pick one, and keep track of the test.">
+<title>Move Desk · Unconventional Moves</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a6a48'/%3E%3Cpath d='M6 20C11 6 21 6 26 20' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='26' cy='20' r='3.4' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#edf1ee;--surface:#fbfcfb;--sunk:#e3e9e5;--ink:#14201a;--dim:#4a5951;--line:#c9d3cc;--edge:#7c8b83;--accent:#0a6a48;--on-accent:#fff;--tint:#d9ebe1;--stop:#a3271b;--stop-tint:#f6e0dc;--wait:#6f4b00;--wait-tint:#f3e8cd;
+  --r:10px;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);-webkit-text-size-adjust:100%}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1210;--surface:#151c19;--sunk:#1c2521;--ink:#e6ede9;--dim:#a3b1a9;--line:#2c3832;--edge:#6f8077;--accent:#6fd6a4;--on-accent:#06251a;--tint:#193228;--stop:#ff9f92;--stop-tint:#3a1d19;--wait:#f0c572;--wait-tint:#332813}}
+*{box-sizing:border-box}
+body{margin:0}
+[hidden]{display:none!important}
+a{color:var(--accent);text-underline-offset:.2em}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:4px}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0}
+h1,h2,h3{line-height:1.12;letter-spacing:-.022em;text-wrap:balance}
+h1{font-size:clamp(2.05rem,4.6vw,3.5rem);font-weight:760;letter-spacing:-.038em}
+h2{font-size:clamp(1.55rem,2.6vw,2.1rem);font-weight:720}
+h3{font-size:1.08rem;font-weight:680;letter-spacing:-.01em}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,3.6vw,44px)}
+.skip{position:absolute;left:16px;top:-60px;background:var(--surface);padding:10px 14px;z-index:9}
+.skip:focus{top:8px}
+.bar{display:flex;align-items:center;gap:20px;min-height:64px}
+.bar strong{font-weight:720;letter-spacing:-.015em;margin-right:auto;white-space:nowrap}
+.bar nav{display:flex;gap:clamp(12px,2vw,24px)}
+.bar nav a{color:var(--ink);text-decoration:none;padding:10px 0;font-size:.97rem}
+.bar nav a:hover{color:var(--accent);text-decoration:underline}
+.hero{padding-block:clamp(20px,3.4vw,44px) clamp(22px,3vw,36px)}
+.hero h1{max-width:21ch}
+.hero p{color:var(--dim);font-size:1.12rem;max-width:58ch;margin-top:14px}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px;align-items:center}
+button,.btn{font:inherit;font-weight:620;color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:var(--r);padding:9px 16px;min-height:44px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
+button:hover,.btn:hover{border-color:var(--accent);color:var(--accent)}
+button:active,.btn:active{transform:translateY(1px)}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.primary:hover{color:var(--on-accent);filter:brightness(1.08)}
+.quiet{border-color:transparent;background:none;color:var(--accent);padding-inline:8px;text-decoration:underline;text-underline-offset:.2em}
+input,textarea,select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:var(--r);padding:10px 12px;width:100%;min-height:44px}
+textarea{resize:vertical;line-height:1.5}
+label,legend{font-weight:620;display:block;margin-bottom:6px;padding:0}
+.hint{color:var(--dim);font-size:.92rem}
+.bench{display:grid;grid-template-columns:minmax(330px,5fr) minmax(0,7fr);background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.side{border-right:1px solid var(--line);padding:18px}
+.stick{position:sticky;top:12px}
+.origin{font-size:.93rem;color:var(--dim);line-height:1.5}
+.origin summary{cursor:pointer;color:var(--accent);font-weight:560}
+.origin details p{background:var(--sunk);border-radius:var(--r);padding:12px 14px;margin:8px 0}
+#map{display:block;width:100%;height:auto;margin:6px 0 4px;overflow:visible}
+.route{fill:none;stroke:var(--edge);stroke-width:1.6;opacity:.62}
+.usual{stroke-dasharray:2 7;stroke-width:2;stroke-linecap:round;opacity:.9}
+.route.on{stroke:var(--accent);stroke-width:4;opacity:1}
+.stop-dot{fill:var(--surface);stroke:var(--edge);stroke-width:1.6}
+.node{cursor:pointer}
+.node text{font-size:15px;font-weight:680;fill:var(--ink);text-anchor:middle}
+.node:hover .stop-dot{stroke:var(--accent);stroke-width:2.5}
+.node.on .stop-dot{fill:var(--accent);stroke:var(--accent)}
+.node.on text{fill:var(--on-accent)}
+.place{font-size:14px;font-weight:620;fill:var(--dim)}
+.probe{fill:none;stroke:var(--accent);stroke-width:3}
+.moves{list-style:none;padding:0;display:grid;gap:2px}
+.moves button{width:100%;border-color:transparent;background:none;font-weight:560;text-align:left;white-space:normal;gap:12px;align-items:flex-start;padding:9px 10px;line-height:1.35}
+.moves button:hover{background:var(--sunk);color:var(--ink)}
+.moves button[aria-pressed=true]{background:var(--tint);color:var(--ink)}
+.moves b{font-weight:720;min-width:1.1em;color:var(--accent)}
+.moves small{display:block;color:var(--dim);font-size:.9rem;font-weight:400}
+.moves em{font-style:normal;color:var(--accent);font-size:.88rem;font-weight:620}
+.detail{padding:clamp(18px,2.6vw,34px);min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-start;justify-content:space-between}
+.head>div{flex:1 1 300px;min-width:0}
+.mech{color:var(--dim);margin-top:8px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 6px;align-items:center}
+.tools label{margin:0;font-weight:500;color:var(--dim)}
+.tools select{width:auto;max-width:100%;flex:0 1 270px;min-width:0}
+.fields>div{padding:15px 0;display:grid;grid-template-columns:138px minmax(0,1fr);gap:6px 22px}
+.fields>div+div{border-top:1px solid var(--line)}
+.fields dt{font-weight:660}
+.fields dd{max-width:66ch;overflow-wrap:anywhere}
+.fields .lead dd{font-size:1.08rem}
+.fields.two>div{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.fields.two dt{grid-column:1/-1;color:var(--dim)}
+.prose>*+*{margin-top:.65em}
+.prose blockquote{margin-inline:0;background:var(--sunk);border-radius:var(--r);padding:12px 14px}
+.prose pre{background:var(--sunk);border-radius:var(--r);padding:12px 14px;margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose ul,.prose ol{padding-left:1.15em}
+.notice{border-radius:var(--r);padding:12px 14px;background:var(--wait-tint);color:var(--wait);margin-top:14px}
+.notice ul{padding-left:1.15em;margin-top:4px}
+.opening{margin-top:28px;border-top:1px solid var(--line);padding-top:18px}
+.opening summary{cursor:pointer;font-weight:660}
+.opening .prose{margin-top:10px;max-width:68ch}
+.band{padding:clamp(44px,6vw,84px) 0 0}
+.band>.wrap>p{color:var(--dim);max-width:62ch;margin-top:10px}
+.run{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(22px,4vw,56px);margin-top:26px}
+.checks{list-style:none;padding:0;margin:12px 0 18px;display:grid;gap:4px}
+.checks label{font-weight:450;display:flex;gap:11px;align-items:flex-start;margin:0;padding:6px 0;cursor:pointer}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;margin:2px 0 0;flex:none;accent-color:var(--accent)}
+.rules{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:4px 20px}
+.rules>div{padding:13px 0}
+.rules>div+div{border-top:1px solid var(--line)}
+.rules dt{font-weight:660}
+.state{border-radius:var(--r);padding:16px 18px;background:var(--sunk);margin-bottom:22px}
+.state strong{display:block;font-size:1.22rem;letter-spacing:-.015em}
+.state.ok{background:var(--tint)}.state.stop{background:var(--stop-tint);color:var(--stop)}.state.wait{background:var(--wait-tint);color:var(--wait)}
+.form{display:grid;gap:16px}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+.choices{display:flex;flex-wrap:wrap;gap:6px 20px}
+.choices label{display:flex;gap:9px;font-weight:450;margin:0;padding:8px 0;cursor:pointer}
+.log{list-style:none;padding:0;margin-top:20px;display:grid;gap:14px}
+.log li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}
+.log time{color:var(--dim);font-size:.92rem;white-space:nowrap}
+.log p{grid-column:1/-1;overflow-wrap:anywhere;white-space:pre-wrap}
+.log .quiet{min-height:32px;padding-block:0;font-size:.92rem}
+.nb{white-space:nowrap}
+.error{color:var(--stop);font-weight:560}
+.out{margin-top:26px;display:grid;gap:12px}
+.out textarea,.mono{font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.brief{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(22px,4vw,56px);margin-top:26px}
+dialog{border:1px solid var(--edge);border-radius:var(--r);background:var(--surface);color:var(--ink);padding:clamp(18px,3vw,28px);width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}
+dialog::backdrop{background:rgb(8 14 11 / .62)}
+dialog .form{margin-top:14px}
+footer{margin-top:clamp(56px,8vw,104px);border-top:1px solid var(--line);padding:24px 0 36px;color:var(--dim)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center}
+footer p{flex:1 1 320px}
+@media (max-width:900px){
+  .bench,.run,.brief{grid-template-columns:minmax(0,1fr)}
+  .side{border-right:0;border-bottom:1px solid var(--line)}
+  .stick{position:static}
+}
+@media (max-width:560px){
+  .bar{gap:0 12px;flex-wrap:wrap;padding-block:8px}.bar nav{gap:16px}
+  .fields>div{grid-template-columns:minmax(0,1fr)}
+  .fields.two>div{grid-template-columns:minmax(0,1fr);gap:10px}
+  .fields.two dd[data-idea]::before{content:attr(data-idea);display:block;color:var(--accent);font-weight:660;font-size:.92rem}
+  .side,.detail{padding:14px}
+}
+@media print{:root{--bg:#fff;--surface:#fff;--sunk:#fff;--ink:#111;--dim:#333}.bar,.hero,.side,.tools,#brief,footer,.form,.out,.opening,button{display:none!important}.bench{display:block;border:0}.band{padding-top:20px}}
+</style>
+</head>
+<body>
+<a class="skip" href="#moves">Skip to the ideas</a>
+<header class="wrap bar"><strong>Move Desk</strong>
+  <nav aria-label="Page"><a href="#moves">Ideas</a><a href="#test">Test</a><a href="#brief">Brief</a><a href="https://github.com/EauDoon/unconventional-moves">GitHub</a></nav>
+</header>
+<main>
+<div class="wrap hero">
+  <h1>Choose a route you haven't tried, then test it</h1>
+  <p>Paste an answer from the Unconventional Moves skill to compare its ideas and track the test you choose.</p>
+  <div class="actions"><button class="primary" id="open">Paste an answer</button><a class="btn" href="#brief">Write a brief</a></div>
+</div>
+<noscript><p class="wrap">This page needs JavaScript. It runs in your browser and sends nothing anywhere.</p></noscript>
+
+<div class="wrap"><p class="notice" id="unsaved" role="alert" style="margin:0 0 18px" hidden>This browser is not saving your work. Copy or download the result message before you close the tab.</p></div>
+<section class="wrap" id="moves" aria-label="Ideas">
+  <div class="bench">
+    <div class="side"><div class="stick">
+      <div class="origin" id="origin"></div>
+      <svg id="map" viewBox="0 0 460 300" aria-hidden="true"></svg>
+      <ol class="moves" id="list"></ol>
+    </div></div>
+    <article class="detail" id="detail" aria-live="polite" tabindex="-1"></article>
+  </div>
+</section>
+
+<section class="band" id="test"><div class="wrap">
+  <h2 id="testTitle">Test</h2>
+  <p>Write down what would count before you look. The stop condition wins over the success signal, even when both happen.</p>
+  <div class="run">
+    <div><dl class="rules" id="rules"></dl></div>
+    <div id="runner"></div>
+  </div>
+  <div class="out" id="report" hidden>
+    <h3>Take the result back to your assistant</h3>
+    <p class="hint">Paste this into the chat. The skill reads the result against the plan as you wrote it.</p>
+    <label for="reportText" hidden>Result message</label>
+    <textarea id="reportText" rows="13" readonly aria-label="Result message"></textarea>
+    <div class="actions" style="margin-top:0"><button class="primary" data-copy="reportText">Copy message</button><button id="saveReport">Download .md</button><span class="hint" role="status" id="copied"></span></div>
+  </div>
+</div></section>
+
+<section class="band" id="brief"><div class="wrap">
+  <h2>Write a brief worth answering</h2>
+  <p>What you already tried is the most useful line here. A failed attempt rules out a cause.</p>
+  <div class="brief">
+    <form class="form" id="briefForm" autocomplete="off">
+      <div><label for="b1">What do you want to be true?</label><textarea id="b1" name="goal" rows="2" placeholder="More weekday visitors buy something at our café"></textarea></div>
+      <div><label for="b2">What have you tried, and what happened?</label><textarea id="b2" name="tried" rows="3" placeholder="Changed the menu twice and cut coffee prices. No real change."></textarea></div>
+      <div><label for="b3">What can't change?</label><textarea id="b3" name="limits" rows="2" placeholder="One member of staff, no kitchen changes, no signs in the galleries"></textarea></div>
+      <div><label for="b4">What do you have, and what happens next?</label><textarea id="b4" name="have" rows="2" placeholder="About $80. We open again tomorrow."></textarea></div>
+    </form>
+    <div class="form" style="align-content:start">
+      <div><label for="promptText">Your prompt</label><textarea id="promptText" class="mono" rows="13" readonly></textarea></div>
+      <div class="actions" style="margin-top:0"><button class="primary" data-copy="promptText">Copy prompt</button><span class="hint" role="status" id="copiedPrompt"></span></div>
+      <p class="hint">Works in any assistant that has the skill installed. <a href="https://github.com/EauDoon/unconventional-moves#quick-start">Install the skill</a>.</p>
+    </div>
+  </div>
+</div></section>
+</main>
+<footer><div class="wrap"><p>Everything stays in this browser. The page makes no network requests, runs no experiment and approves nothing.</p><button class="quiet" id="export">Export plan as JSON</button><button class="quiet" id="clear">Clear saved work</button></div></footer>
+
+<dialog id="dialog" aria-labelledby="dlgTitle">
+  <h2 id="dlgTitle">Paste an answer</h2>
+  <form class="form" id="loadForm" novalidate>
+    <p class="hint" id="replaceNote" hidden>This replaces the answer and the test log on this page. Copy the result message first if you still need it.</p>
+    <div><label for="source">Full answer, or a plan in JSON</label><textarea id="source" rows="12" class="mono" spellcheck="false" aria-describedby="loadError"></textarea></div>
+    <div><label for="file">Or open a file</label><input id="file" type="file" accept=".md,.txt,.json,text/markdown,application/json"></div>
+    <p class="error" id="loadError" role="alert"></p>
+    <div class="actions" style="margin-top:0"><button class="primary" type="submit">Show ideas</button><button type="button" id="cancel">Cancel</button></div>
+  </form>
+</dialog>
+<dialog id="exportDialog" aria-labelledby="expTitle">
+  <h2 id="expTitle">Export plan as JSON</h2>
+  <form class="form" id="exportForm" novalidate>
+    <p class="hint">Creates a version 0.1 plan for the command line tools. Nothing in it is verified, and text outside the seven fields is left out.</p>
+    <div><label for="goal">Goal, in your words</label><input id="goal" aria-describedby="exportError"></div>
+    <div class="choices"><label><input type="checkbox" id="stakes">Health, safety, legal, financial or similar stakes</label></div>
+    <p class="error" id="exportError" role="alert"></p>
+    <div class="actions" style="margin-top:0"><button class="primary" type="submit">Download</button><button type="button" id="exportCancel">Cancel</button></div>
+  </form>
+</dialog>
+
+<script type="application/json" id="example">{"brief": "My small museum café loses money on weekdays. Visitors come in, look at the counter and leave; about 90 visitors a weekday, 11 of them buy anything. We changed the menu twice and cut prices on coffee, no real change. One member of staff on weekdays, the kitchen can't be altered, and the museum won't let us put signs in the galleries. We're open again tomorrow. I have about $80. Use Unconventional Moves.", "answer": "**Start with Idea 1: from opening tomorrow, let visitors sit down before they order.** It changes what happens at the exact point where you lose people, and it costs a few dollars.\n\nYou want weekdays to stop losing money. About 79 of 90 visitors reach the counter and leave, so awareness isn't the main problem, and two menu changes and a price cut suggest the offer may not be either. The usual approach, better items at better prices, relies on the belief that people stop, compare and decide. My inference is that many are tired or short of time and don't want to make a decision standing in front of a server. I'm assuming you have tables, and that the sign ban covers only the galleries, not your own doorway.\n\n**The bar for Ideas 1 and 2:** your current rate is about 12 buyers per 100 visitors, or 22 over two normal weekdays. Count visitors and buyers the same way you got 90 and 11. Run one idea at a time, or you won't know which one worked.\n\n### Idea 1: Sit first, order second (remove the decision at the counter)\n\n- **Concrete move:** Your staff member greets each person before they reach the counter: **\"Hello, sit anywhere you like. I'll come to you in a minute.\"** They bring a handwritten copy of the current menu, take the order at the table, and take payment on delivery. A card at your own entrance says: **\"Please sit down. We'll come to you.\"** Keep the menu and prices as they are.\n- **Why overlooked:** With one person working, counter service looks like the only efficient choice. But 11 buyers a day probably leaves time to walk to a table. Sitting meets a need museum visitors often have, and ordering from a chair is easier than ordering under someone's eye. It fails if people never wanted to stop at all, or if they sit and don't order.\n- **48-hour test:** Run it all day on your next two open weekdays, with a tick for everyone who enters, sits and buys. The hypothesis is that having to choose while standing is what loses the sale. You'll have a first reading after two days.\n- **Success signal:** 34 or more buyers from about 180 visitors (19 per 100). Between 28 and 33 is unclear, so run two more days unchanged. At 27 or fewer, drop it. If many sat but few ordered, the seat worked and the offer didn't. If few sat, try Idea 2.\n- **Stop condition:** Two days are up, paying customers can't find a seat, or your staff member says it's unmanageable.\n- **Evidence status:** The visitor, buyer, menu and price facts are yours. The reason people leave is my inference.\n- **Bounds:** Up to $10 for card and paper. If three groups are waiting, switch to **\"Please order at the counter for now\"** until it clears. To undo it, remove the card.\n\n### Idea 2: Two minutes or it's free (take away the risk of a long wait)\n\n- **Concrete move:** Put a kitchen timer on the counter. Your staff member says: **\"Coffee in two minutes, or it's free,\"** and starts it when the order is placed. Offer it only on drinks you can reliably make in that time.\n- **Why overlooked:** You cut the price in money, but the cost that worries visitors may be time. One person behind a counter can look slow. It fails if nobody was worried about waiting.\n- **48-hour test:** Time ten drinks tomorrow. If at least nine take under two minutes, run it for two weekdays after Idea 1 ends.\n- **Success signal:** The same bar: 34 or more continues, 28 to 33 repeats, 27 or fewer stops.\n- **Stop condition:** Five free drinks in a day, or any unsafe rushing.\n- **Evidence status:** Fear of waiting is speculation.\n- **Bounds:** About $15 for a timer, plus at most five drinks a day. Remove the timer to end it.\n\n### Idea 3: Order now, collect after the galleries (move the purchase to when they want it)\n\n- **Concrete move:** When someone turns to leave, say: **\"If you're heading into the museum, I can have something ready when you come out. What time?\"** Write their name, order and time on a slip. They pay on collection.\n- **Why overlooked:** \"No\" may mean \"not yet\", and today those people have no way to say so. It fails if most have already finished their visit or leave by another exit.\n- **48-hour test:** Offer it to the next 20 people who turn to leave. Start each drink only when they return.\n- **Success signal:** Four or more return and pay. Two or three means offer it to 20 more. None or one means drop it.\n- **Stop condition:** 20 offers made, or three uncollected food orders.\n- **Evidence status:** I don't know whether they visit you before or after the galleries. Asking will tell you.\n- **Bounds:** $5 for slips. Don't prepare fresh food in advance.\n\n### Idea 4: End a tour at your tables (let a group make the decision)\n\n- **Concrete move:** Ask the museum's tour or education lead: **\"Could one weekday guide finish with ten minutes of questions at our tables? Nobody has to buy, and the guide's coffee is on us.\"**\n- **Why overlooked:** You can't put signs in the galleries, but a guide already has visitors' attention there. A group arrives with a reason to stay. It fails if there are no weekday tours, or if the museum says no.\n- **48-hour test:** Ask tomorrow. You'll have an answer or a date within 48 hours, but the result comes only after the first tour.\n- **Success signal:** At least three in ten of the group buy. Two in ten means try one more tour. Fewer means stop. If no tour happens, the result is unknown.\n- **Stop condition:** The museum declines, or the group crowds out other customers.\n- **Evidence status:** Whether weekday tours exist is unknown.\n- **Bounds:** One tour, one free coffee, with the museum's approval.\n\n### Idea 5: Stop serving in the emptiest hours (cut the loss instead of chasing sales)\n\n- **Concrete move:** Sort your last ten weekdays of till receipts by hour. If one block of two or more hours averages one sale or less, close the counter then and use the paid time for weekend prep.\n- **Why overlooked:** Everything so far has tried to raise sales, but the loss may sit in a few hours. It fails if sales are evenly spread, or if your museum agreement fixes your hours.\n- **48-hour test:** Sort the receipts tonight and check the agreement. If both allow it, close that block on one weekday.\n- **Success signal:** The prep replaces work you'd otherwise pay for, and that saving is more than the profit on lost sales. If they're about equal, repeat once. If it's less, reopen.\n- **Stop condition:** The museum objects, or people are turned away more often than the receipts suggested.\n- **Evidence status:** Your hourly sales pattern is unknown.\n- **Bounds:** One day, with your staff member's full pay unchanged. Reopen the next day.\n\n**Prioritized action:** Start Idea 1, Sit first, order second. Idea 2 is the strongest alternative and is easier on your staff member, but it addresses only the wait, while Idea 1 also shows whether people wanted to stop at all. The trade-off is more walking for one person. Today, write the entrance card and agree the greeting and the \"three groups waiting\" fallback with whoever is working tomorrow.\n"}</script>
+<script id="core">
+"use strict";
+// Reads an answer the way scripts/validate_response.py does. tests/test_move_desk.py
+// runs both on the same answers and fails when they disagree. No DOM in this block.
+const LABELS = ["Concrete move","Why overlooked","48-hour test","Success signal","Stop condition","Evidence status","Bounds"];
+const KEYS = ["concrete_move","why_overlooked","test_48h","success_signal","stop_condition","evidence_status","bounds"];
+const EXTRA = "Also in this idea";
+const RE = {
+  fence:/^ {0,3}(`{3,}|~{3,})/, closing:/^ {0,3}(`{3,}|~{3,})$/, heading:/^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/,
+  idea:/^###[ \t]+Idea[ \t]+([0-9]+)[ \t]*:[ \t]*(.*)$/, setext:/^ {0,3}(?:=+|-+)$/, bullet:/^[-*+][ \t]+(.*)$/,
+  bold:/^\*\*([^*:]+?)(?::\*\*|\*\*:)[ \t]*(.*)$/, plain:/^([^*:]+?):(?:[ \t]+(.*))?$/,
+  priority:/^(?:\*\*Prioritized action(?::\*\*|\*\*:)|Prioritized action:)[ \t]*(.*)$/,
+  sources:/^(?:\*\*Sources(?::\*\*|\*\*:?)|Sources:)(?:[ \t](.*))?$/i
+};
+const squash = parts => parts.join(" ").split(/\s+/).filter(Boolean).join(" ");
+const visible = text => /[^\s\p{Cf}]/u.test(text || "");
+function isBreak(line) {
+  if (/^ {4}/.test(line)) return false;
+  const marks = line.replace(/[ \t]/g, "");
+  return marks.length >= 3 && "-*_".includes(marks[0]) && [...marks].every(mark => mark === marks[0]);
+}
+const interrupts = line => [RE.heading, RE.bullet, RE.sources, RE.priority, RE.fence, RE.setext].some(re => re.test(line)) || isBreak(line);
+function mechanismOf(heading) {
+  const start = heading.lastIndexOf("(");
+  if (!heading.endsWith(")") || start < 0 || heading.slice(start + 1, -1).includes(")")) return [null, null];
+  return [heading.slice(0, start).trim(), heading.slice(start + 1, -1).trim()];
+}
+function isSourcesTitle(text) {
+  text = text.trim();
+  if (text.length > 4 && text.startsWith("**") && text.endsWith("**")) text = text.slice(2, -2);
+  return text.replace(/:+$/, "").trim().toLowerCase() === "sources";
+}
+function parseAnswer(text) {
+  const lines = text.replace(/^\ufeff/, "").split(/\r\n|\r|\n/);
+  const ideas = [], sources = [], priorities = [], opening = [], rest = [];
+  let current = null, field = null, gap = false, priority = null, paragraph = -2, paragraphStart = 0, fence = null, kept = null, last = -1;
+  const loose = (...added) => { if (current) current.loose.push(...added); else if (ideas.length || priorities.length) rest.push(...added); };
+  const dedent = line => line.replace(/^ {1,2}/, "");
+  lines.forEach((raw, number) => {
+    const line = raw.replace(/[ \t]+$/, "");
+    if (!ideas.length && !priorities.length && (fence !== null || !RE.idea.test(line) && !RE.priority.test(line))) opening.push(line);
+    if (fence !== null) {
+      const closing = RE.closing.exec(line);
+      const ends = closing && closing[1][0] === fence[0] && closing[1].length >= fence.length;
+      if (kept) { kept.raw.push(dedent(line)); if (!ends) kept.parts.push(line); } else loose(line);
+      if (ends) { fence = kept = null; gap = true; }
+      return;
+    }
+    const open = RE.fence.exec(line);
+    if (open) {
+      // An indented block belongs to its field. Any other block ends the field but is still shown.
+      fence = open[1]; if (!/^ /.test(line)) field = null;
+      kept = field; if (kept) kept.raw.push(dedent(line)); else loose("", line);
+      gap = false; priority = null; paragraph = -2; last = number; return;
+    }
+    if (!line.trim()) { if (field) field.raw.push(""); else loose(""); gap = true; priority = null; paragraph = -2; return; }
+    last = number;
+    if (priority) {
+      if (!interrupts(line)) { priority.parts.push(line); priority.end = number; return; }
+      priority = null;
+    }
+    if (field) {
+      const indented = /^[ \t]/.test(line);
+      if ((!gap && !interrupts(line)) || (gap && indented && !RE.heading.test(line))) {
+        field.parts.push(line); field.raw.push(dedent(line)); gap = false; return;
+      }
+      field = null;
+    }
+    const continued = paragraph === number - 1;
+    paragraph = -2;
+    let match = RE.idea.exec(line);
+    if (match) {
+      const [title, mechanism] = mechanismOf(match[2]);
+      current = {number:Number(match[1]), line:number, heading:match[2], title, mechanism, fields:[], loose:[]};
+      ideas.push(current); return;
+    }
+    match = RE.heading.exec(line);
+    if (match || (continued && RE.setext.test(line))) {
+      current = null; if (match) loose("", line, "");
+      const title = match ? match[2] || "" : lines.slice(paragraphStart, number).join(" ");
+      if (isSourcesTitle(title)) sources.push(match ? number : paragraphStart);
+      return;
+    }
+    if (RE.sources.test(line)) { current = null; loose("", line); sources.push(number); return; }
+    match = RE.priority.exec(line);
+    if (match) { current = null; priority = {line:number, end:number, parts:[match[1]]}; priorities.push(priority); return; }
+    match = RE.bullet.exec(line);
+    if (match) {
+      const labeled = current && (RE.bold.exec(match[1]) || RE.plain.exec(match[1]));
+      if (labeled) {
+        field = {label:squash([labeled[1]]), parts:[labeled[2] || ""], raw:[labeled[2] || ""]};
+        gap = false; current.fields.push(field);
+      } else loose(line);
+      return;
+    }
+    if (!isBreak(line)) { if (!continued) paragraphStart = number; paragraph = number; loose(...(continued ? [] : [""]), line); }
+  });
+  for (const idea of ideas) for (const item of idea.fields) { item.text = squash(item.parts); delete item.parts; }
+  for (const item of priorities) { item.text = squash(item.parts); delete item.parts; }
+  return {ideas, sources, priorities, opening:tidy(opening), rest, last};
+}
+const tidy = lines => lines.join("\n").replace(/^\s*\n|\s+$/g, "").replace(/\n{3,}/g, "\n\n");
+const canonical = label => LABELS.find(name => name.toLowerCase() === label.toLowerCase()) || null;
+function checkAnswer({ideas, sources, priorities, last}) {
+  if (!ideas.length && !priorities.length) return ["not a completed plan (refusal, limitation, or non-trigger)"];
+  const out = [];
+  if (ideas.length < 5 || ideas.length > 7) out.push(`a completed response needs five to seven ideas; found ${ideas.length}`);
+  if (ideas.some((idea, index) => idea.number !== index + 1)) out.push("ideas must be numbered 1 to N in order; found " + ideas.map(idea => idea.number).join(", "));
+  for (const idea of ideas) {
+    const label = `idea ${idea.number}`;
+    if (idea.mechanism === null || !visible(idea.mechanism)) out.push(`${label} heading must end with a parenthesized mechanism`);
+    if (idea.title === null || !visible(idea.title)) out.push(`${label} heading must have a title before the mechanism`);
+    const found = idea.fields.map(item => canonical(item.label)).filter(Boolean);
+    for (const name of LABELS) {
+      const count = found.filter(item => item === name).length;
+      if (count !== 1) out.push(`${label} must have exactly one ${name} field; found ${count}`);
+    }
+    if (LABELS.every(name => found.filter(item => item === name).length === 1) && found.join() !== LABELS.join())
+      out.push(`${label} fields must appear in the documented order: ` + LABELS.join(", "));
+    for (const name of LABELS) {
+      const item = idea.fields.find(entry => canonical(entry.label) === name);
+      if (item && !visible(item.text)) out.push(`${label} ${name} must have visible text`);
+    }
+  }
+  if (priorities.length !== 1) out.push(`a completed response ends with exactly one prioritized action; found ${priorities.length}`);
+  if (priorities.length) {
+    const final = priorities[priorities.length - 1];
+    if (!visible(final.text)) out.push("the prioritized action must have visible text");
+    if (ideas.length && final.line < ideas[ideas.length - 1].line) out.push("the prioritized action must come after the last idea");
+    if (sources.some(line => line > final.line)) out.push("the Sources section must come before the prioritized action");
+    if (last > final.end) out.push("nothing may follow the prioritized action paragraph");
+  }
+  if (ideas.length && sources.some(line => line < ideas[ideas.length - 1].line)) out.push("the Sources section must come after the last idea");
+  return out;
+}
+// Text copied from a rendered chat has no # or * marks. Put them back so it can be read.
+function restoreMarks(text) {
+  const label = new RegExp("^(?:[-*+\u2022]\\s*)?(?:\\*\\*)?(" + LABELS.join("|") + ")(?:\\*\\*)?:(?:\\*\\*)?\\s*(.*)$", "i");
+  let inField = false;
+  const lines = text.split(/\r\n|\r|\n/);
+  const labelNext = at => { const next = lines.slice(at + 1).find(entry => entry.trim()); return Boolean(next && label.test(next.trim())); };
+  return lines.map((raw, at) => {
+    const line = raw.trim(), idea = /^(?:#{1,6}\s*)?(?:\*\*)?Idea\s+([0-9]+)\s*[:.]\s*(.*?)(?:\*\*)?$/i.exec(line), field = label.exec(line);
+    if (idea && (!inField || /\)$/.test(idea[2]) || labelNext(at))) { inField = false; return `### Idea ${idea[1]}: ${idea[2]}`; }
+    if (field) { inField = true; return `- **${canonical(field[1])}:** ${field[2]}`; }
+    if (isSourcesTitle(line.replace(/^#+\s*/, ""))) { inField = false; return "## Sources"; }
+    if (RE.priority.test(line) || RE.sources.test(line)) { inField = false; return line; }
+    return inField && line ? "  " + line : raw;
+  }).join("\n");
+}
+function toModel(text) {
+  const trimmed = text.replace(/^\ufeff/, "").trim();
+  if (!trimmed) throw new Error("Paste an answer first.");
+  const block = /^ {0,3}(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n {0,3}\1/m.exec(trimmed);
+  if (trimmed.startsWith("{")) return planToModel(trimmed);
+  if (block && block[2].trim().startsWith("{") && /"moves"/.test(block[2])) return planToModel(block[2]);
+  if (/"moves"\s*:/.test(trimmed) && trimmed.includes("{")) return planToModel(trimmed.slice(trimmed.indexOf("{"), trimmed.lastIndexOf("}") + 1));
+  let parsed = parseAnswer(text);
+  if (!parsed.ideas.some(idea => idea.fields.length)) parsed = parseAnswer(restoreMarks(text));
+  if (!parsed.ideas.length) throw new Error("No ideas found. Each one starts with a line like \u201cIdea 1: Title (what it changes)\u201d. Copy the whole answer and try again.");
+  const numbers = parsed.ideas.map(idea => idea.number), clash = numbers.includes(0) || new Set(numbers).size < numbers.length;
+  const ideas = parsed.ideas.map((idea, index) => {
+    const fields = {}, plain = {}, extra = [];
+    for (const item of idea.fields) {
+      const name = canonical(item.label), raw = tidy(item.raw);
+      if (name && !(name in fields)) { fields[name] = raw; plain[name] = item.text; } else extra.push(`- **${item.label}:** ${raw}`, "");
+    }
+    const loose = tidy([...extra, ...idea.loose]);
+    if (loose) fields[EXTRA] = loose;
+    return {number:clash ? index + 1 : idea.number, title:idea.title || idea.heading || `Idea ${idea.number}`, mechanism:idea.mechanism || "", fields, plain};
+  });
+  const final = parsed.priorities[parsed.priorities.length - 1];
+  return {kind:"answer", ideas, opening:parsed.opening, action:final ? final.text : "", pick:pickFrom(final ? final.text : "", ideas),
+    rest:tidy([...parsed.priorities.slice(0, -1).map(item => `**Prioritized action:** ${item.text}\n`), ...parsed.rest]),
+    problems:checkAnswer(parsed), sources:parsed.sources.length > 0};
+}
+const listed = (object, known) => Object.entries(object).filter(([key]) => !known.includes(key))
+  .map(([key, value]) => `- ${key.replace(/_/g, " ")}: ${typeof value === "object" ? JSON.stringify(value) : value}`).join("\n");
+function planToModel(text) {
+  let plan;
+  try { plan = JSON.parse(text); } catch (error) { throw new Error("This JSON can't be read: " + error.message); }
+  if (!plan || !Array.isArray(plan.moves) || !plan.moves.length) throw new Error("This JSON has no \u201cmoves\u201d list.");
+  const ideas = plan.moves.map((move, index) => {
+    if (!move || typeof move !== "object") throw new Error(`Move ${index + 1} is not an object.`);
+    const fields = {};
+    LABELS.forEach((label, at) => { if (typeof move[KEYS[at]] === "string") fields[label] = move[KEYS[at]]; });
+    if (move.experiment && typeof move.experiment === "object")
+      fields["Measured limits"] = listed(move.experiment, []);
+    const extra = listed(move, ["id", "title", "mechanism", "experiment", ...KEYS.filter((key, at) => LABELS[at] in fields)]);
+    if (extra) fields[EXTRA] = extra;
+    return {number:index + 1, id:String(move.id || ""), title:String(move.title || `Move ${index + 1}`), mechanism:String(move.mechanism || ""), fields};
+  });
+  const action = typeof plan.prioritized_action === "string" ? plan.prioritized_action : "";
+  const chosen = ideas.find(idea => idea.id && idea.id === plan.selected_move_id);
+  const problems = ideas.length < 5 || ideas.length > 7 ? [`a plan needs five to seven moves; found ${ideas.length}`] : [];
+  for (const idea of ideas) for (const label of LABELS) if (!visible(idea.fields[label])) problems.push(`move ${idea.number} has no ${label}`);
+  if (!visible(action)) problems.push("the plan has no prioritized action");
+  return {kind:"plan", ideas, opening:typeof plan.goal === "string" ? plan.goal : "", action, pick:chosen ? chosen.number : pickFrom(action, ideas),
+    rest:listed(plan, ["contract_version", "goal", "moves", "prioritized_action", "selected_move_id",
+      ...(plan.high_stakes ? [] : ["high_stakes"]), ...(Array.isArray(plan.sources) && !plan.sources.length ? ["sources"] : [])]),
+    problems, sources:false};
+}
+// The final line names the choice first and the alternative second. The opening verb is skipped,
+// so an idea titled "Start" is not mistaken for the word.
+function pickFrom(action, ideas) {
+  const text = action.replace(/^\W*(?:start|begin|run|test|try|do|use)\b(?:\s+with\b)?/i, "");
+  const spots = [];
+  for (const idea of ideas) for (const name of [`Idea ${idea.number}`, idea.title, idea.id].filter(Boolean)) {
+    const word = name.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+    const found = new RegExp(`(?<![\\p{L}\\p{N}])${word}(?![\\p{L}\\p{N}])`, /\s/.test(name) ? "iu" : "u").exec(text);
+    if (found) spots.push([found.index, -name.length, idea.number]);
+  }
+  spots.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return spots.length ? spots[0][2] : null;
+}
+function verdict(run, now) {
+  if (!run || !run.started) return {key:"idle", title:"Not started", text:"Nothing has been recorded for this idea."};
+  if (run.log.some(entry => entry.stop)) return {key:"stop", title:"Stop and review", text:"A stop condition was reached. That holds even if the success signal was also seen."};
+  if (run.log.some(entry => entry.signal === "seen") && run.log.some(entry => entry.signal === "missed"))
+    return {key:"wait", title:"Mixed readings", text:"One entry saw the success signal and another did not. Judge the whole test against the plan, not its best moment."};
+  if (run.log.some(entry => entry.signal === "seen")) return {key:"ok", title:"Success signal seen", text:"This supports the hypothesis for this test only. Decide on the next step yourself; the signal does not approve it."};
+  if (now >= run.review) return {key:"wait", title:"Time to read the result", text:run.log.some(entry => entry.signal === "missed")
+    ? "The signal did not appear and no stop condition was recorded. Compare what you saw with the plan before you change anything."
+    : "No signal and no stop condition were recorded. If the deciding event never happened, the result is unknown, not a failure."};
+  return {key:"run", title:"Test running", text:""};
+}
+const two = value => String(value).padStart(2, "0");
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+function when(stamp) { const d = new Date(stamp); return `${two(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())}`; }
+const SIGNAL = {seen:"success signal seen", missed:"success signal not seen", unknown:"can't tell yet"};
+function reportFor(model, number, run) {
+  const idea = model.ideas.find(item => item.number === number);
+  const others = model.ideas.filter(item => item.number !== number).map(item => `${item.number} ${item.title}`);
+  const lines = ["Use Unconventional Moves. I ran one of the tests you suggested and have a result.", "", "The plan, as written before the test:", "",
+    `### Idea ${idea.number}: ${idea.title}` + (idea.mechanism ? ` (${idea.mechanism})` : ""), ""];
+  for (const [label, text] of Object.entries(idea.fields)) lines.push(`- **${label}:** ${text.replace(/\n/g, "\n  ")}`);
+  if (others.length) lines.push("", `The other ideas were: ${others.join("; ")}.`);
+  lines.push("", `Started ${when(run.started)}. I planned to read the result on ${when(run.review)}.`, "", "What happened:", "");
+  const draft = run.draft && (run.draft.text.trim() || run.draft.stop) ? [{...run.draft, text:run.draft.text.trim() || "No note"}] : [];
+  for (const entry of [...run.log, ...draft]) lines.push(`- ${entry.at ? when(entry.at) : "Not added to the log yet"}: ${entry.text.replace(/\s*\n\s*/g, " ")} (${SIGNAL[entry.signal]}${entry.stop ? "; STOP CONDITION REACHED" : ""})`);
+  if (!run.log.length && !draft.length) lines.push("- Nothing recorded.");
+  lines.push("", "Did it work, what can't this tell me, and what one thing should I do next?");
+  return lines.join("\n");
+}
+function promptFor(brief) {
+  const clean = Object.fromEntries(Object.entries(brief).map(([key, value]) => [key, value.trim()]));
+  return ["Use Unconventional Moves.", "",
+    `Goal: ${clean.goal || "[what you want to be true]"}`,
+    `Already tried, and what happened: ${clean.tried || "[what you tried and the result]"}`,
+    `Can't change: ${clean.limits || "[fixed limits]"}`,
+    `What we have, and what happens next: ${clean.have || "[time, money, people, next date]"}`, "",
+    "Give me ideas that work for different reasons, start with the one you would test first, and tell me what result would change your mind."].join("\n");
+}
+function planFrom(model, goal, highStakes) {
+  if (model.kind !== "answer") throw new Error("This page is already showing a plan file.");
+  if (!goal.trim()) throw new Error("Write the goal first. It is never guessed from the answer.");
+  if (highStakes) throw new Error("A high-stakes plan needs recorded sources. Use the import-response command with --high-stakes and --sources.");
+  if (model.sources) throw new Error("This answer lists sources. Use the import-response command so each source is recorded.");
+  if (model.problems.length) throw new Error("Fix the answer first: " + model.problems[0] + ".");
+  return {contract_version:"unconventional-moves/v0.1", goal:goal.trim(), high_stakes:false,
+    moves:model.ideas.map(idea => ({id:"move-" + two(idea.number), title:idea.title, mechanism:idea.mechanism,
+      ...Object.fromEntries(LABELS.map((label, at) => [KEYS[at], idea.plain[label]]))})),
+    prioritized_action:model.action, sources:[]};
+}
+</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const SVG = "http://www.w3.org/2000/svg", STORE = "move-desk/v1", DAY = 864e5;
+const example = JSON.parse($("example").textContent);
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const blank = () => ({source:null, active:null, compare:0, runs:{}, brief:{}, goal:""});
+let state = blank(), model, frame = 0;
+
+function el(tag, props = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === "on") for (const [type, fn] of Object.entries(value)) node.addEventListener(type, fn);
+    else if (key in node && key !== "list" && key !== "form") node[key] = value; else node.setAttribute(key, value);
+  }
+  node.append(...kids.filter(kid => kid !== null && kid !== undefined)); return node;
+}
+function shape(tag, attrs, ...kids) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  node.append(...kids); return node;
+}
+// Small Markdown subset, built from text nodes only, so pasted HTML stays text.
+function inline(text) {
+  return text.split(/(\*\*[^*]+\*\*)/).filter(Boolean).map(part => /^\*\*[^*]+\*\*$/.test(part) ? el("strong", {}, part.slice(2, -2)) : part);
+}
+function prose(text) {
+  const box = el("div", {className:"prose"});
+  let mode = "", target = null, code = null;
+  for (const raw of (text || "").split("\n")) {
+    const line = raw.trim();
+    if (code) {
+      const end = /^(`{3,}|~{3,})$/.exec(line);
+      if (end && end[1][0] === code.mark[0] && end[1].length >= code.mark.length) code = null;
+      else code.box.append((code.box.childNodes.length ? "\n" : "") + raw.replace(code.indent, ""));
+      continue;
+    }
+    const fence = /^( *)(`{3,}|~{3,})/.exec(raw);
+    if (fence) { code = {box:el("pre"), mark:fence[2], indent:new RegExp(`^ {0,${fence[1].length}}`)}; box.append(code.box); mode = ""; continue; }
+    if (/^#{1,6}\s/.test(line)) { box.append(el("p", {}, el("strong", {}, line.replace(/^#+\s+/, "").replace(/\*\*/g, "")))); mode = ""; continue; }
+    if (!line) { mode = mode === "UL" || mode === "OL" ? mode : ""; continue; }
+    const quote = /^>\s?(.*)$/.exec(line), item = /^(?:[-*+]|([0-9]{1,9})[.)])\s+(.*)$/.exec(line);
+    if (quote) {
+      if (mode !== "quote") { target = el("blockquote"); box.append(target); mode = "quote"; target.append(el("p")); }
+      if (!quote[1]) target.append(el("p")); else { const p = target.lastChild; p.append(p.childNodes.length ? " " : "", ...inline(quote[1])); }
+    } else if (item && !(mode === "p" && item[1] && item[1] !== "1")) {
+      // A wrapped line that starts with a figure stays text; a real list keeps its own numbers.
+      const list = item[1] ? "OL" : "UL";
+      if (mode !== list) { target = el(list); box.append(target); mode = list; }
+      target.append(el("li", item[1] ? {value:Number(item[1])} : {}, ...inline(item[2])));
+    } else if (mode === "p") target.append(" ", ...inline(line));
+    else { target = el("p", {}, ...inline(line)); box.append(target); mode = "p"; }
+  }
+  return box;
+}
+function save() {
+  let kept = true;
+  try { localStorage.setItem(STORE, JSON.stringify(state)); } catch { kept = false; }
+  $("unsaved").hidden = kept;
+}
+function restore() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE));
+    if (saved && typeof saved === "object") state = {...state, ...saved, runs:saved.runs && typeof saved.runs === "object" ? saved.runs : {}};
+  } catch { /* start fresh */ }
+}
+function setModel() {
+  try { model = toModel(state.source || example.answer); }
+  catch { state.source = null; state.active = null; state.runs = {}; model = toModel(example.answer); }
+  if (!model.ideas.some(idea => idea.number === state.active)) state.active = model.pick || model.ideas[0].number;
+  if (!model.ideas.some(idea => idea.number === state.compare) || state.compare === state.active) state.compare = 0;
+}
+const idea = number => model.ideas.find(item => item.number === number);
+
+const START = {x:44, y:150}, GOAL = {x:416, y:150};
+function routes() {
+  const count = model.ideas.length, up = Math.ceil(count / 2);
+  return model.ideas.map((item, index) => {
+    const above = index < up, slot = above ? up - index : index - up + 1, side = above ? up : count - up;
+    const lift = (above ? -1 : 1) * (38 + 132 * slot / Math.max(side, 1)), lean = (index % 2 ? 1 : -1) * 34;
+    const a = {x:142 + lean, y:150 + lift}, b = {x:318 + lean, y:150 + lift * (index % 2 ? .82 : 1.06)};
+    const at = t => { const u = 1 - t, f = k => u*u*u*START[k] + 3*u*u*t*a[k] + 3*u*t*t*b[k] + t*t*t*GOAL[k]; return {x:f("x"), y:f("y")}; };
+    return {number:item.number, title:item.title, d:`M${START.x} ${START.y}C${a.x} ${a.y} ${b.x} ${b.y} ${GOAL.x} ${GOAL.y}`, at, stop:index % 2 ? .57 : .43};
+  });
+}
+function drawMap(animate) {
+  cancelAnimationFrame(frame);
+  const map = $("map"), all = routes(), on = all.find(route => route.number === state.active);
+  map.replaceChildren(shape("path", {class:"route usual", d:`M${START.x} 150H${GOAL.x}`}));
+  for (const route of all) if (route !== on) map.append(shape("path", {class:"route", d:route.d}));
+  if (on) map.append(shape("path", {class:"route on", d:on.d}));
+  map.append(shape("circle", {class:"stop-dot", cx:START.x, cy:150, r:7}), shape("circle", {cx:GOAL.x, cy:150, r:11, fill:"var(--accent)"}),
+    shape("text", {class:"place", x:START.x, y:178, "text-anchor":"middle"}, "Now"), shape("text", {class:"place", x:GOAL.x, y:184, "text-anchor":"middle"}, "Goal"),
+    shape("text", {class:"place", x:230, y:142, "text-anchor":"middle"}, "the usual approach"));
+  for (const route of all) {
+    const p = route.at(route.stop);
+    const node = shape("g", {class:"node" + (route === on ? " on" : ""), transform:`translate(${p.x} ${p.y})`},
+      shape("title", {}, route.title), shape("circle", {r:22, fill:"transparent"}), shape("circle", {class:"stop-dot", r:14}), shape("text", {y:5}, String(route.number)));
+    node.addEventListener("click", () => choose(route.number)); map.append(node);
+  }
+  if (!on) return;
+  const ring = shape("circle", {class:"probe", r:20}); map.append(ring);
+  const put = t => { const p = on.at(t); ring.setAttribute("cx", p.x); ring.setAttribute("cy", p.y); };
+  put(on.stop);
+  if (!animate || still.matches) return;
+  // One trip out to the checkpoint: the test goes part of the way, then you look.
+  const begin = performance.now();
+  (function step(now) {
+    const t = Math.min(Math.max((now - begin) / 620, 0), 1); put(on.stop * (1 - (1 - t) ** 3));
+    if (t < 1) frame = requestAnimationFrame(step);
+  })(begin);
+}
+function drawList() {
+  $("list").replaceChildren(...model.ideas.map(item => {
+    const run = state.runs[item.number], tag = run && run.started ? verdict(run, Date.now()).title : item.number === model.pick ? "Recommended first" : "";
+    return el("li", {}, el("button", {type:"button", "aria-pressed":String(item.number === state.active), on:{click:() => choose(item.number)}},
+      el("b", {}, String(item.number)), el("span", {}, item.title, item.mechanism ? el("small", {}, item.mechanism) : null, tag ? el("em", {}, tag) : null)));
+  }));
+}
+function drawDetail() {
+  const item = idea(state.active), other = idea(state.compare);
+  const pick = el("select", {id:"against", on:{change:event => { state.compare = Number(event.target.value); save(); drawDetail(); $("against").focus(); }}},
+    el("option", {value:"0"}, "nothing"), ...model.ideas.filter(entry => entry !== item).map(entry => el("option", {value:String(entry.number)}, `${entry.number}. ${entry.title}`)));
+  pick.value = String(state.compare);
+  const names = [...new Set([...Object.keys(item.fields), ...(other ? Object.keys(other.fields) : [])])];
+  const rows = other
+    ? [el("div", {}, el("dt", {}, "Idea"), el("dd", {}, el("h3", {}, item.title)), el("dd", {}, el("h3", {}, other.title))),
+       ...names.map(name => el("div", {}, el("dt", {}, name), el("dd", {"data-idea":`Idea ${item.number}`}, prose(item.fields[name] || "Not given")), el("dd", {"data-idea":`Idea ${other.number}`}, prose(other.fields[name] || "Not given"))))]
+    : names.map((name, index) => el("div", {className:index ? "" : "lead"}, el("dt", {}, name), el("dd", {}, prose(item.fields[name]))));
+  const problems = model.problems.length ? el("div", {className:"notice"}, `This answer misses the expected shape in ${model.problems.length === 1 ? "one place" : model.problems.length + " places"}.`,
+    el("ul", {}, ...model.problems.slice(0, 5).map(text => el("li", {}, text))), model.problems.length > 5 ? `And ${model.problems.length - 5} more.` : "") : null;
+  $("detail").replaceChildren(
+    el("div", {className:"head"}, el("div", {}, el("h2", {}, item.title), item.mechanism ? el("p", {className:"mech"}, "What it changes: " + item.mechanism) : null)),
+    el("div", {className:"tools"}, el("a", {className:"btn primary", href:"#test"}, "Test this idea"), el("label", {htmlFor:"against"}, "Compare with"), pick),
+    ...(problems ? [problems] : []),
+    el("dl", {className:"fields" + (other ? " two" : "")}, ...rows),
+    ...(model.action || model.opening ? [el("details", {className:"opening"}, el("summary", {}, "Reasoning behind the recommendation"), prose(model.opening), prose(model.action && `**Prioritized action:** ${model.action}`))] : []),
+    ...(model.rest ? [el("details", {className:"opening", open:true}, el("summary", {}, "Sources and other text in this answer"), prose(model.rest))] : []));
+}
+function drawRules() {
+  const item = idea(state.active);
+  $("testTitle").textContent = `Test idea ${item.number}: ${item.title}`;
+  const wanted = ["48-hour test","Success signal","Stop condition","Bounds","Measured limits"].filter(name => item.fields[name] || name !== "Measured limits");
+  $("rules").replaceChildren(...wanted.map(name => el("div", {}, el("dt", {}, name), el("dd", {}, prose(item.fields[name] || "Not given. Decide this before you start.")))));
+}
+const CHECKS = ["Everyone affected has agreed, or no one else is involved","I can live with the worst case written in the bounds","I know how to undo it","I will not move the signal or the stop condition later"];
+const local = stamp => { const d = new Date(stamp); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`; };
+function drawRunner() {
+  const run = state.runs[state.active], box = $("runner");
+  $("report").hidden = !(run && run.started);
+  if (!run || !run.started) {
+    const note = el("p", {className:"error", role:"alert"});
+    const until = el("input", {id:"until", type:"datetime-local", value:local(Date.now() + 2 * DAY)});
+    const form = el("form", {className:"form", noValidate:true, on:{submit:event => {
+      event.preventDefault();
+      const review = new Date(until.value).getTime();
+      if ([...form.querySelectorAll("[type=checkbox]")].some(input => !input.checked)) { note.textContent = "Tick all four before you start. If one isn't true, change the test first."; return; }
+      if (!(review > Date.now())) { note.textContent = "Choose a time in the future to read the result."; until.focus(); return; }
+      state.runs[state.active] = {started:Date.now(), review, log:[]}; save(); drawList(); drawRunner(); $("seen").focus();
+    }}},
+      el("div", {}, el("h3", {}, "Before you start"), el("ul", {className:"checks"}, ...CHECKS.map(text => el("li", {}, el("label", {}, el("input", {type:"checkbox"}), text))))),
+      el("div", {}, el("label", {htmlFor:"until"}, "When will you read the result?"), until),
+      note, el("div", {}, el("button", {className:"primary", type:"submit"}, "Start the test")));
+    box.replaceChildren(form); return;
+  }
+  const result = verdict(run, Date.now());
+  const draft = run.draft || {text:"", signal:"unknown", stop:false};
+  const seen = el("textarea", {id:"seen", rows:3, value:draft.text}), stop = el("input", {type:"checkbox", checked:Boolean(draft.stop)}), note = el("p", {className:"error", role:"alert"});
+  const radio = (value, text) => el("label", {}, el("input", {type:"radio", name:"signal", value, checked:value === draft.signal}), text);
+  const form = el("form", {className:"form", noValidate:true, on:{input:() => {
+    run.draft = {text:seen.value, signal:new FormData(form).get("signal"), stop:stop.checked}; save();
+    $("reportText").value = reportFor(model, state.active, run);
+  }, submit:event => {
+    event.preventDefault();
+    if (!seen.value.trim()) { note.textContent = "Write what you saw first."; seen.focus(); return; }
+    run.log.push({at:Date.now(), text:seen.value.trim(), signal:new FormData(form).get("signal"), stop:stop.checked});
+    delete run.draft; save(); drawList(); drawRunner(); $("seen").focus();
+  }}},
+    el("div", {}, el("label", {htmlFor:"seen"}, "What did you see?"), seen),
+    el("fieldset", {}, el("legend", {}, "Success signal"), el("div", {className:"choices"}, radio("unknown", "Can't tell yet"), radio("seen", "Seen"), radio("missed", "Not seen"))),
+    el("div", {className:"choices"}, el("label", {}, stop, "A stop condition was reached (reaching the planned end doesn't count)")), note,
+    el("div", {}, el("button", {className:"primary", type:"submit"}, "Add to log")));
+  const until = el("input", {id:"until", type:"datetime-local", value:local(run.review), on:{change:() => {
+    const review = new Date(until.value).getTime();
+    if (review > run.started) { run.review = review; save(); drawRunner(); $("until").focus(); } else until.value = local(run.review);
+  }}});
+  const drop = el("button", {type:"button", className:"quiet", on:{click:() => {
+    if (!drop.dataset.sure) { drop.dataset.sure = "1"; drop.textContent = "Discard the log too? Press again"; return; }
+    delete state.runs[state.active]; save(); drawList(); drawRunner(); $("runner").querySelector("input").focus();
+  }}}, "Discard this test and start over");
+  const text = result.text || `Read the result on ${when(run.review)}.`;
+  box.replaceChildren(
+    el("div", {className:"state " + ({stop:"stop", ok:"ok", wait:"wait"}[result.key] || ""), role:"status"}, el("strong", {}, result.title), text), form,
+    el("ol", {className:"log", "aria-label":"Log"}, ...run.log.map((entry, index) => el("li", {}, el("time", {}, when(entry.at)),
+      el("button", {type:"button", className:"quiet", "aria-label":`Remove entry from ${when(entry.at)}`, on:{click:() => { run.log.splice(index, 1); save(); drawList(); drawRunner(); }}}, "Remove"),
+      el("p", {}, entry.text), el("span", {className:"hint"}, (entry.stop ? "Stop condition reached, " : "") + SIGNAL[entry.signal])))),
+    el("div", {className:"form"}, el("div", {}, el("label", {htmlFor:"until"}, "When will you read the result?"), until), el("div", {}, drop)));
+  $("reportText").value = reportFor(model, state.active, run);
+}
+function drawAll(animate) {
+  $("origin").replaceChildren(...(state.source ? [`${model.ideas.length} ideas from your answer. The numbers match the list below.`]
+    : ["A real answer from the skill, for a made-up museum café. ", el("details", {}, el("summary", {}, "Read the brief it answered"), el("p", {}, example.brief))]));
+  $("export").hidden = model.kind !== "answer";
+  drawMap(animate); drawList(); drawDetail(); drawRules(); drawRunner();
+}
+function choose(number) { state.active = number; if (state.compare === number) state.compare = 0; save(); const held = document.activeElement && document.activeElement.closest("#list"); drawAll(true); if (held) $("list").querySelector("[aria-pressed=true]").focus({preventScroll:true});
+  if (matchMedia("(max-width: 900px)").matches) $("detail").scrollIntoView({behavior:still.matches ? "auto" : "smooth"}); }
+
+$("open").addEventListener("click", () => {
+  $("loadError").textContent = ""; $("replaceNote").hidden = !Object.values(state.runs).some(run => run && run.started); $("dialog").showModal(); $("source").focus();
+});
+$("cancel").addEventListener("click", () => $("dialog").close());
+$("file").addEventListener("change", async event => {
+  const file = event.target.files[0]; if (!file) return;
+  if (file.size > 1048576) { $("loadError").textContent = "That file is over 1 MB. Paste the answer instead."; return; }
+  $("source").value = await file.text(); $("loadError").textContent = "";
+});
+$("loadForm").addEventListener("submit", event => {
+  event.preventDefault();
+  try { toModel($("source").value); } catch (error) { $("loadError").textContent = error.message; $("source").focus(); return; }
+  state = {...state, source:$("source").value, active:null, compare:0, runs:{}, goal:""}; setModel(); save();
+  $("dialog").close(); $("loadForm").reset(); drawAll(true); $("moves").scrollIntoView(); $("detail").focus({preventScroll:true});
+});
+$("export").addEventListener("click", () => { $("exportError").textContent = ""; $("goal").value = state.goal; $("exportDialog").showModal(); });
+$("exportCancel").addEventListener("click", () => $("exportDialog").close());
+function download(name, type, text) {
+  const link = el("a", {href:URL.createObjectURL(new Blob([text], {type})), download:name});
+  document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+$("exportForm").addEventListener("submit", event => {
+  event.preventDefault(); state.goal = $("goal").value; save();
+  try { download("plan.json", "application/json", JSON.stringify(planFrom(model, state.goal, $("stakes").checked), null, 2) + "\n"); $("exportDialog").close(); }
+  catch (error) { $("exportError").textContent = error.message; }
+});
+$("saveReport").addEventListener("click", () => download(`idea-${state.active}-result.md`, "text/markdown", $("reportText").value + "\n"));
+document.addEventListener("click", async event => {
+  const button = event.target.closest("[data-copy]"); if (!button) return;
+  const area = $(button.dataset.copy), note = $(area.id === "promptText" ? "copiedPrompt" : "copied");
+  try { await navigator.clipboard.writeText(area.value); note.textContent = "Copied."; }
+  catch { area.focus(); area.select(); note.textContent = document.execCommand("copy") ? "Copied." : "Selected. Press Ctrl or Cmd and C."; }
+  setTimeout(() => { note.textContent = ""; }, 4000);
+});
+$("clear").addEventListener("click", event => {
+  const button = event.currentTarget;
+  if (button.dataset.sure !== "1") { button.dataset.sure = "1"; button.textContent = "Clear everything? Press again"; setTimeout(() => { button.dataset.sure = ""; button.textContent = "Clear saved work"; }, 5000); return; }
+  try { localStorage.removeItem(STORE); } catch { /* nothing stored */ }
+  state = blank(); button.dataset.sure = ""; button.textContent = "Clear saved work";
+  $("briefForm").reset(); setModel(); drawAll(false); drawPrompt();
+});
+function drawPrompt() { $("promptText").value = promptFor({goal:"", tried:"", limits:"", have:"", ...state.brief}); }
+$("briefForm").addEventListener("input", () => { state.brief = Object.fromEntries(new FormData($("briefForm"))); save(); drawPrompt(); });
+function load(animate) {
+  restore(); setModel();
+  for (const [name, value] of Object.entries(state.brief)) if ($("briefForm").elements[name]) $("briefForm").elements[name].value = value;
+  drawAll(animate); drawPrompt();
+}
+load(true);
+// Another tab saved: take its version, so this tab never writes an older one over it.
+addEventListener("storage", event => {
+  if (event.key !== STORE && event.key !== null) return;
+  if (!event.newValue) { state = blank(); $("briefForm").reset(); }
+  load(false);
+});
+setInterval(() => { const run = state.runs[state.active]; if (run && run.started && !($("seen") && $("seen").value)) { const shown = document.querySelector(".state strong"); if (shown && shown.textContent !== verdict(run, Date.now()).title) { drawList(); drawRunner(); } } }, 30000);
+</script>
+</body>
+</html>

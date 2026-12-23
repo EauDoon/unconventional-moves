@@ -444,8 +444,11 @@ class StudyTests(unittest.TestCase):
         for flags in ([], ["--check"]):
             subprocess.run([sys.executable, str(package / "scripts/install_skill.py"),
                             "--dest", str(installed), *flags], cwd=self.root, capture_output=True, check=True)
+        # The study commands load on demand, so an ordinary request does not carry them.
         skill = (installed / "SKILL.md").read_text(encoding="utf-8")
-        followup = skill.split("## Follow a portfolio across rounds", 1)[1]
+        self.assertIn("(references/portfolio-study.md)", skill)
+        self.assertNotIn("moves_cli.py", skill)
+        followup = (installed / "references/portfolio-study.md").read_text(encoding="utf-8")
         for field in set(self.design) | set(self.evidence):
             self.assertIn("`" + field + "`", followup)
         self.assertIn("python scripts/moves_cli.py study WORKSPACE", followup)

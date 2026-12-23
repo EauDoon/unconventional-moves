@@ -131,10 +131,16 @@ Native installed-skill activation and metadata-only simulated routing are
 instructions, not correct native routing. Use the stricter fresh-context protocol
 above for a reproducible follow-up comparison; preserve these original results.
 
+## Comparison for the December 2026 revision
+
+[Results and limits](skill-comparison-2026-12-23.md) cover 11 new fictional
+briefs. That comparison used fresh contexts per answer and two blind judges.
+
 ## Follow-up evidence status and required host checks
 
-Package 2.0.0 appends conditional portfolio study instructions after the
-original skill text. The September probe covers the original instructions.
+Package 2.0.0 added conditional portfolio study instructions, which now live in
+`references/portfolio-study.md`. The September probe covers the skill text of that
+month, not the current one.
 A new behavioral comparison and native routing probe for this follow-up are
 **NOT RUN**. The packaged installer test verifies that the installed skill
 includes both study contracts and the optional CLI entry point.
