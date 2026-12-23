@@ -1,0 +1,12 @@
+{
+  "name": "unconventional-moves",
+  "description": "The Unconventional Moves skill, installable from its own repository.",
+  "owner": { "name": "EauDoon", "url": "https://github.com/EauDoon" },
+  "plugins": [
+    {
+      "name": "unconventional-moves",
+      "source": "./",
+      "description": "Find five to seven approaches that work through different causes, then pick one small experiment to start within 48 hours."
+    }
+  ]
+}

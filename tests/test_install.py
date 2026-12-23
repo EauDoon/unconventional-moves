@@ -34,7 +34,7 @@ def tree(path: Path) -> dict:
 
 class InstallTests(unittest.TestCase):
     def test_project_install_copies_exactly_the_manifest_skill_files(self):
-        self.assertEqual(len(SKILL_FILES), 5)
+        self.assertEqual(len(SKILL_FILES), 7)
         with tempfile.TemporaryDirectory() as td:
             project = Path(td)
             result = run("--project", project)
@@ -118,7 +118,7 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("parent directory does not exist", result.stderr)
             self.assertEqual(list(Path(td).iterdir()), [])
-        self.assertIn("parent of a `--dest` directory must already exist", quick)
+        self.assertIn("parent of a `--dest` folder must already exist", quick)
 
     def test_failed_publication_leaves_no_destination_or_staging(self):
         with tempfile.TemporaryDirectory() as td:
@@ -171,6 +171,8 @@ class CheckTests(unittest.TestCase):
             self.assertEqual(statuses, {"SKILL.md": "changed", "agents/openai.yaml": "identical",
                                         "notes.txt": "extra", "references/moves-v0.2.schema.json": "identical",
                                         "references/moves.schema.json": "identical",
+                                        "references/lenses.md": "identical",
+                                        "references/portfolio-study.md": "identical",
                                         "references/strategy-review.md": "missing"})
             result = run("--dest", installed, "--check")
             self.assertEqual(result.returncode, 1)
