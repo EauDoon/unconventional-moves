@@ -1,7 +1,7 @@
 # Handoff corpus written by release 0.3.0
 
 These files were written by the 0.3.0 release code, tag `v0.3.0` at commit
-`5fa93cefe65022497677389e67d21f1123b0a052`. `tests/test_compat.py` checks
+`72ee4d6393a3a577c30780c56430a703d091beaf`. `tests/test_compat.py` checks
 that the current code still verifies and restores every one of them, so a
 later change to a derived string cannot silently reject handoffs that users
 exported with 0.3.0. All content is synthetic language-practice data; no

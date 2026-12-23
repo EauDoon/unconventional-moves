@@ -337,6 +337,6 @@ This is the first release since 0.2.0. Archives built from `main` between 2026-0
 [Unreleased]: https://github.com/EauDoon/unconventional-moves/compare/v2.10.0...main
 [2.10.0]: https://github.com/EauDoon/unconventional-moves/compare/v0.4.0...v2.10.0
 [0.4.0]: https://github.com/EauDoon/unconventional-moves/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/EauDoon/unconventional-moves/compare/389dfc63ca09deeef85989a11db87e02b5327de5...v0.3.0
-[0.2.0]: https://github.com/EauDoon/unconventional-moves/compare/72566a4ef515578e912db454088c0c5f988f7968...389dfc63ca09deeef85989a11db87e02b5327de5
-[0.1.0]: https://github.com/EauDoon/unconventional-moves/tree/72566a4ef515578e912db454088c0c5f988f7968
+[0.3.0]: https://github.com/EauDoon/unconventional-moves/compare/338c0105f77f7f07cd253c207156f8cce938695d...v0.3.0
+[0.2.0]: https://github.com/EauDoon/unconventional-moves/compare/9af00c18fb6dd4cf30f06dd80f8725d10518c87b...338c0105f77f7f07cd253c207156f8cce938695d
+[0.1.0]: https://github.com/EauDoon/unconventional-moves/tree/9af00c18fb6dd4cf30f06dd80f8725d10518c87b

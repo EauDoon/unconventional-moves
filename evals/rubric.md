@@ -1,6 +1,6 @@
 # Behavioral rubric, frozen before revision
 
-Baseline: `8ff036ac4ab9d177324f8c35213014def9dc2b38`. Defined on 12-09-2026
+Baseline: `006ea5a1f089ce1f5f2f075e221c9cf2f2693c5e`. Defined on 12-09-2026
 before skill tuning. Keep this rubric fixed for the comparison; record any later
 rubric revision separately and rerun both conditions.
 
