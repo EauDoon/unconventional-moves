@@ -11,6 +11,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Check portfolios against first availability and find a serial order within the start windows.
+
 - Intersect the first available start with the finish deadline and recalculate fallback pairs after declared losses.
 
 - Choose the most complete hours to support when the full source review cannot fit.
