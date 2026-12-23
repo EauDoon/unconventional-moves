@@ -129,17 +129,35 @@ class PageLogicTests(unittest.TestCase):
                 self.assertEqual(page["priorities"], [item["text"] for item in parsed["priorities"]])
 
     def test_exported_plan_equals_the_command_line_import(self):
-        for text in (BASIC, CAFE):
+        cases = corpus()
+        for text in (BASIC, CAFE, cases["indented fence"], cases["fence after a gap"], cases["quote in field"]):
             page = run_core("planFrom(toModel(input), ' A goal ')", text)
             self.assertEqual(page, import_response(text, "A goal"))
 
-    def test_no_text_inside_an_idea_disappears(self):
-        bullet = "- **Success signal:** Both blocks start within fifteen minutes of the cue.\n"
-        for extra in ("  ```\n  Exact words\n  ```\n", "\n```\nExact words\n```\n", "\nExact words\n\n", "- Exact words\n"):
-            with self.subTest(extra=extra):
-                found = run_core("Object.values(toModel(input).ideas[0].fields).join()", BASIC.replace(bullet, bullet + extra))
-                self.assertIn("Exact words", found)
-                self.assertIn("Twenty minutes total", found)
+    def test_no_text_in_an_answer_disappears(self):
+        """Put a marker after every line, in every form, and look for it in what the page shows."""
+        forms = ("zebra", "\nzebra\n", "- zebra", "- **Cost:** zebra", "- **Bounds:** zebra", "  zebra", "\n  zebra", "## zebra",
+                 "```\nzebra\n```", "\n  ~~~text\n  zebra\n  ~~~", "    zebra", "**Sources:** zebra", "zebra\n---",
+                 "### Idea 3: Again (zebra)", "**Prioritized action:** zebra", "| zebra |")
+        lines = BASIC.split("\n")
+        cases = ["\n".join([*lines[:at], form, *lines[at:]]) for at in range(len(lines) + 1) for form in forms]
+        found = run_core("input.map(text => { const m = toModel(text); return JSON.stringify([m.opening, m.action, m.rest, "
+                         "m.ideas.map(i => [i.title, i.mechanism, i.fields])]).includes('zebra'); })", cases)
+        self.assertEqual([case for case, kept in zip(cases, found) if not kept][:1], [])
+
+    def test_sources_and_plan_extras_are_shown(self):
+        final = BASIC.index("**Prioritized action:**")
+        text = BASIC[:final] + "## Sources\n\nVerification incomplete.\n\n" + BASIC[final:]
+        self.assertEqual(run_core("toModel(input).rest", text), "## Sources\n\nVerification incomplete.")
+        self.assertEqual(run_core("toModel(input).rest", BASIC), "")
+        plan = json.loads((ROOT / "examples/example-plan.json").read_text(encoding="utf-8"))
+        self.assertEqual(run_core("toModel(input).rest", json.dumps(plan)), "")
+        plan.update(high_stakes=True, sources=[{"title": "A record"}])
+        plan["moves"][0]["cost"] = "five dollars"
+        shown = run_core("toModel(input)", json.dumps(plan))
+        self.assertIn("high stakes: true", shown["rest"])
+        self.assertIn("A record", shown["rest"])
+        self.assertIn("five dollars", shown["ideas"][0]["fields"]["Also in this idea"])
 
     def test_export_refuses_what_it_cannot_record(self):
         final = CAFE.index("**Prioritized action:**")
@@ -171,6 +189,13 @@ class PageLogicTests(unittest.TestCase):
         swapped = CAFE[:CAFE.index("**Prioritized action:**")] + ("**Prioritized action:** Start Idea 3. Idea 1 is the "
                                                                  "strongest alternative.\n")
         self.assertEqual(run_core("toModel(input).pick", swapped), 3)
+        titles = [{"number": 1, "title": "Sit first, order second"}, {"number": 2, "title": "Sit first"},
+                  {"number": 5, "title": "Start"}, {"number": 12, "title": "C++ (or not)?"}]
+        for action, pick in (("Start Idea 1, Sit first, order second. Idea 2 is next.", 1), ("Start Idea 12 today.", 12),
+                             ("Start Sit first, order second. Idea 2 is the alternative.", 1), ("Begin with Start, then Idea 1.", 5),
+                             ("Run C++ (or not)? before Idea 1.", 12), ("Sit firstly.", None), ("", None)):
+            with self.subTest(action=action):
+                self.assertEqual(run_core("pickFrom(input.action, input.titles)", {"action": action, "titles": titles}), pick)
 
     def test_text_copied_from_a_rendered_chat_opens(self):
         # Copying a rendered answer drops the heading, list and bold marks.
@@ -185,6 +210,15 @@ class PageLogicTests(unittest.TestCase):
             for found, wanted in zip(page["ideas"], original["ideas"]):
                 self.assertEqual({key: value.split() for key, value in found["fields"].items()},
                                  {key: value.replace("**", "").split() for key, value in wanted["fields"].items()})
+
+    def test_rendered_headings_without_a_mechanism_still_split(self):
+        bare = re.sub(r"^(### Idea .*?) \([^()]*\)$", r"\1", CAFE, flags=re.MULTILINE)
+        rendered = re.sub(r"^(?:### |- |  )", "", bare.replace("**", ""), flags=re.MULTILINE)
+        self.assertNotIn("(remove the decision", rendered)
+        page = run_core("toModel(input)", rendered)
+        self.assertEqual([idea["title"] for idea in page["ideas"]],
+                         [idea["title"] for idea in run_core("toModel(input)", CAFE)["ideas"]])
+        self.assertTrue(all(label in idea["fields"] for idea in page["ideas"] for label in LABELS))
 
     def test_both_plan_versions_open(self):
         for name, pick in (("example-plan.json", 1), ("bounded-plan.json", None)):
