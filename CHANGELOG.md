@@ -11,6 +11,14 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Move Desk (`docs/index.html`): a single offline page to paste an answer,
+  compare two ideas, log a test and copy the result back to an assistant.
+- The skill reads a returned result against the plan as written, with one next step.
+- `references/lenses.md`: sixteen questions for finding a different cause.
+- Install as a Claude Code plugin from this repository.
+- A worked answer to a fictional cafe brief, and a blind comparison of this
+  skill revision with the previous one, including the draft that lost.
+
 - Skip unavailable review days and replan claims after a named publisher withdrawal.
 - Check portfolios against first availability and find a serial order within the start windows.
 
@@ -56,6 +64,15 @@ The root `VERSION` file is the single source of the package version, and
 
 - Portfolio rules support coverage groups and directed move dependencies.
   Draft reviews identify missed groups and unsatisfied pairs.
+
+### Changed
+
+- The skill leads with its recommendation, defaults to five ideas, and asks for
+  thresholds with no gap between success and stop.
+- The portfolio study instructions moved from `SKILL.md` to
+  `references/portfolio-study.md`, so an ordinary request no longer loads them.
+- `scripts/check.py` runs the test files in parallel. A test file that collects
+  no tests now fails the run. Use `--jobs 1` for one process.
 
 ### Fixed
 
