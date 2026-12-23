@@ -137,6 +137,7 @@ def parse_response(text: str) -> dict:
             closing = _CLOSING_FENCE.match(line)
             if closing and closing.group(1)[0] == fence[0] and len(closing.group(1)) >= len(fence):
                 fence = None
+                field_gap = True
             elif open_field is not None:
                 open_field.append(line)
             continue

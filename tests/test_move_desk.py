@@ -62,6 +62,7 @@ def corpus() -> dict[str, str]:
         "fence": BASIC[:priority] + "```text\n### Idea 9: Inside (ignored)\n```\n\n" + BASIC[priority:],
         "indented fence": BASIC.replace(stop, stop.rstrip("\n") + "\n  ```text\n  Exact words: here.\n\n  - Bounds: not a label\n  ```\n  And after.\n"),
         "fence after a gap": BASIC.replace(stop, stop + "\n  ~~~\n  Exact words.\n  ~~~\n\n  And after.\n"),
+        "text after a fence": BASIC.replace(stop, stop + "  ```\n  Exact words.\n  ```\nA new paragraph.\n"),
         "flush fence": BASIC.replace(stop, stop + "\n```\nExact words.\n```\n"),
         "open fence": BASIC[:priority] + "~~~\n" + BASIC[priority:],
         "two priorities": BASIC + "\n" + BASIC[priority:], "trailing text": BASIC + "\nGood luck.\n",
@@ -261,6 +262,16 @@ class PageLogicTests(unittest.TestCase):
         self.assertIn("Sold 30 Busy day (success signal seen; STOP CONDITION REACHED)", report)
         self.assertIn("1 Sit first, order second", report)
         self.assertNotIn("2 Two minutes", report)
+
+    def test_result_message_includes_a_note_not_yet_logged(self):
+        run = {"started": 1, "review": 9, "log": [], "draft": {"text": "", "signal": "unknown", "stop": False}}
+        reports = []
+        for draft in ({}, {"text": "We stopped"}, {"stop": True}):
+            state = {**run, "draft": {**run["draft"], **draft}}
+            reports.append(run_core("reportFor(toModel(input.text), 2, input.run)", {"text": CAFE, "run": state}))
+        self.assertIn("- Nothing recorded.", reports[0])
+        self.assertIn("- Not added to the log yet: We stopped (can't tell yet)", reports[1])
+        self.assertIn("- Not added to the log yet: No note (can't tell yet; STOP CONDITION REACHED)", reports[2])
 
 
 if __name__ == "__main__":
