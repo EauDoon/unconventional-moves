@@ -492,3 +492,19 @@ To add another observation, create a new draft, enter cumulative times and hones
 notes, then use `record` with `--history checkpoints.json` and a fresh output
 name. A revision mismatch requires a new card/draft for the current plan;
 retain earlier observations with their original plan rather than rebinding them.
+
+### Check availability and sequencing across a portfolio
+
+Add `"available_after_hours": 24` to the portfolio rules if the first
+available start is 24 hours from now. A start at the exact cutoff fits.
+The bundled example keeps three portfolios at hour 24 and none at 25.
+The cutoff also applies to draft repairs, fallback pairs and budget options.
+
+Add `"serial": true` for one uninterrupted time slot shared by the moves.
+The example then has no valid pair. Each move lasts 48 hours and the next
+must start by hour 24. For a feasible set, read `serial_schedule` for one
+order that fits. The calculation orders moves by the latest permitted
+finish, starting at the first available hour. It assumes no gaps, travel
+or setup time between moves. Setup minutes still count toward effort.
+The existing individual finish bound stays in force. The default permits
+overlap. Neither option selects or executes a move.

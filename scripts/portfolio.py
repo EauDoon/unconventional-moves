@@ -156,7 +156,8 @@ def _rules(raw, ceilings):
     allowed = {"max_minutes", "min_moves", "max_moves", "min_mechanisms", "exposure",
                "max_finish_hours", "required", "excluded", "incompatible",
                "at_least_one_of", "requires", "max_participant_moves", "minute_pools",
-               "group_limits", "distinct_representatives", "team_workloads", "shared_setup"}
+               "group_limits", "distinct_representatives", "team_workloads", "shared_setup",
+               "available_after_hours", "serial"}
     if raw.keys() - allowed:
         raise ValueError("unrecognized portfolio rule")
     def integer(key, default, low, high):
@@ -191,6 +192,12 @@ def _rules(raw, ceilings):
     if set(required) & set(excluded):
         raise ValueError("the same move is both required and excluded")
     extra = _inclusion_rules(raw, ids)
+    if "available_after_hours" in raw:
+        extra["available_after_hours"] = integer("available_after_hours", 0, 0, 48)
+    if "serial" in raw:
+        if type(raw["serial"]) is not bool:
+            raise ValueError("serial must be a boolean")
+        extra["serial"] = raw["serial"]
     extra.update(_coverage_rules(raw, ids))
     extra.update(_workload_rules(raw, ceilings))
     setup_bound = sum(item["minutes"] for item in extra.get("shared_setup", []))
@@ -375,6 +382,23 @@ def _team_relief(options):
                        for other in options)]
 
 
+def _serial_slots(subset, clock):
+    """With one common release time, earliest finish deadline first is exact."""
+    def deadline(move):
+        experiment = move["experiment"]
+        return experiment["start_within_hours"] + experiment["duration_hours"], move["id"]
+
+    slots = []
+    for move in sorted(subset, key=deadline):
+        experiment = move["experiment"]
+        if clock > experiment["start_within_hours"]:
+            return None
+        finish = clock + experiment["duration_hours"]
+        slots.append({"move_id": move["id"], "start_hours": clock, "finish_hours": finish})
+        clock = finish
+    return slots
+
+
 def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
     if plan.get("contract_version") != "unconventional-moves/v0.2":
         raise ValueError("portfolio requires a v0.2 plan with declared experiment bounds")
@@ -403,6 +427,15 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
             breadth = len({normalized(m["mechanism"]) for m in subset})
             horizon = max(e["start_within_hours"]+e["duration_hours"] for e in exp)
             failed = {}
+            earliest = rules.get("available_after_hours", 0)
+            closed = [m["id"] for m in subset if m["experiment"]["start_within_hours"] < earliest]
+            if closed:
+                failed["available_after_hours"] = "start_window_closed"
+            slots = None
+            if rules.get("serial") and not closed:
+                slots = _serial_slots(subset, earliest)
+                if slots is None:
+                    failed["serial"] = "no_serial_order"
             if count < rules["min_moves"]: failed["min_moves"] = "move_count"
             if count > rules["max_moves"]: failed["max_moves"] = "move_count"
             if breadth < rules["min_mechanisms"]: failed["min_mechanisms"] = "mechanism_floor"
@@ -449,6 +482,8 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
             row = {"ids":ids, "move_count":count, "distinct_mechanisms":breadth,
                    "active_minutes_ceiling":effort, "latest_individual_finish_hours":horizon,
                    "includes_selected":plan["selected_move_id"] in ids}
+            if slots is not None:
+                row["serial_schedule"] = slots
             if workloads:
                 row["team_minutes"] = team_minutes
             if rules.get("shared_setup"):
@@ -471,6 +506,10 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
                           "max_participant_moves": participants}
                 draft_violations = {key: {"actual": value, "limit": rules[key]}
                                     for key, value in actual.items() if key in failed}
+                if closed:
+                    draft_violations["available_after_hours"] = closed
+                if "serial" in failed:
+                    draft_violations["serial"] = "no_serial_order"
                 if over_capacity:
                     draft_violations["team_workloads"] = over_capacity
                 if missed_limits:
@@ -539,6 +578,8 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
             "sole_blocker_counts": dict(sorted(sole_blockers.items())),
             **({"draft_review": _draft_review(draft_ids, feasible, draft_violations)} if draft is not None else {}),
             **_alternative_diagnostics(feasible, [m["id"] for m in moves], plan["selected_move_id"]),
-            "limitation":"Alternative planning sets, not a schedule or instructions to run more than the selected move. "
+            "limitation":("Serial slots cover declared durations only. Setup is charged to effort. No execution is authorized. "
+                          if rules.get("serial") else
+                          "Alternative planning sets, not a schedule or instructions to run more than the selected move. ") +
             "Effort sums declared ceilings. Individual finish bounds do not model interference or shared calendars. "
             "Exclusion counts overlap. Labels do not establish independent mechanisms, evidence, consent, or safety."}

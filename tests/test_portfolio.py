@@ -16,6 +16,49 @@ class PortfolioTests(unittest.TestCase):
     def setUp(self):
         self.plan = read_plan(PLAN)
 
+    def test_serial_portfolios_match_exhaustive_order_oracle(self):
+        from itertools import permutations
+        rules = {"max_minutes": 100, "serial": True, "min_moves": 2}
+        self.assertEqual(analyze_portfolio(self.plan, rules)["feasible_count"], 0)
+        for move, duration, latest in zip(self.plan["moves"], (8, 4, 2, 1, 5), (6, 3, 7, 2, 9)):
+            move["experiment"].update(duration_hours=duration, start_within_hours=latest)
+        for earliest in (0, 1, 2, 4):
+            allowed = set()
+            for size in range(2, 6):
+                for order in permutations(self.plan["moves"], size):
+                    clock = earliest
+                    for move in order:
+                        if clock > move["experiment"]["start_within_hours"]:
+                            break
+                        clock += move["experiment"]["duration_hours"]
+                    else:
+                        allowed.add(tuple(sorted(m["id"] for m in order)))
+            result = analyze_portfolio(self.plan, dict(rules, available_after_hours=earliest))
+            self.assertEqual({tuple(r["ids"]) for r in result["feasible"]}, allowed)
+            for row in result["feasible"]:
+                self.assertEqual(sorted(s["move_id"] for s in row["serial_schedule"]), row["ids"])
+                clock = earliest
+                for slot in row["serial_schedule"]:
+                    self.assertEqual(slot["start_hours"], clock)
+                    move = next(m for m in self.plan["moves"] if m["id"] == slot["move_id"])
+                    self.assertLessEqual(clock, move["experiment"]["start_within_hours"])
+                    clock += move["experiment"]["duration_hours"]
+                    self.assertEqual(slot["finish_hours"], clock)
+
+    def test_availability_filters_draft_repairs_backups_and_budget_witnesses(self):
+        rules = json.loads((ROOT / "examples/portfolio-rules.json").read_text(encoding="utf-8"))
+        draft = ["move-01", "move-04"]
+        self.assertEqual(analyze_portfolio(self.plan, dict(rules, available_after_hours=24))["feasible_count"], 3)
+        late = analyze_portfolio(self.plan, dict(rules, available_after_hours=25), draft=draft,
+                                 unavailable=["move-04"])
+        self.assertEqual(late["draft_review"]["violations"]["available_after_hours"], draft)
+        for key in ("feasible", "backup_pairs", "budget_breakpoints", "time_tradeoffs"):
+            self.assertEqual(late[key], [])
+        self.assertEqual(late["draft_recovery"]["alternatives"], [])
+        for invalid in ({"available_after_hours": True}, {"available_after_hours": 49}, {"serial": 1}):
+            with self.assertRaises(ValueError):
+                analyze_portfolio(self.plan, dict(rules, **invalid))
+
     def test_backup_reports_shared_dependency_without_counting_nested_sets(self):
         rules = json.loads((ROOT / "examples/portfolio-rules.json").read_text(encoding="utf-8"))
         report = analyze_portfolio(self.plan, rules)
