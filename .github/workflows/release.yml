@@ -42,7 +42,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: >-
-          gh release create "$GITHUB_REF_NAME"
-          "$RUNNER_TEMP"/release/*.zip "$RUNNER_TEMP"/release/*.sha256
-          --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+        # A tag made on the GitHub releases page already has a release, without files.
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/release/*.zip "$RUNNER_TEMP"/release/*.sha256
+          else
+            gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/release/*.zip "$RUNNER_TEMP"/release/*.sha256 \
+              --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+          fi

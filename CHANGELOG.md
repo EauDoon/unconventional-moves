@@ -9,62 +9,82 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-23
+
 ### Added
 
-- Move Desk (`docs/index.html`), also at https://eaudoon.github.io/unconventional-moves/:
-  a single offline page to paste an answer,
-  compare two ideas, log a test and copy the result back to an assistant.
+- [Move Desk](https://eaudoon.github.io/unconventional-moves/) (`docs/index.html`): one
+  page, usable offline, to paste an answer, compare two ideas, log a test and copy
+  the result back to an assistant.
 - The skill reads a returned result against the plan as written, with one next step.
 - `references/lenses.md`: sixteen questions for finding a different cause.
 - Install as a Claude Code plugin from this repository.
 - A worked answer to a fictional cafe brief, and a blind comparison of this
   skill revision with the previous one, including the draft that lost.
-
 - Skip unavailable review days and replan claims after a named publisher withdrawal.
 - Check portfolios against first availability and find a serial order within the start windows.
-
 - Intersect the first available start with the finish deadline and recalculate fallback pairs after declared losses.
-
 - Choose the most complete hours to support when the full source review cannot fit.
-
 - Preview checkpoint recovery and replay its measurement and stop history before saving.
 - Show where conflicting copies change target results or later stop context.
 - Compare selected experiment commitments when a revision switches moves.
 - Trace added and removed supporting documents by claim across revisions.
-
 - Project joint document losses across all claims sharing those URLs.
 - Allocate daily review slots and calculate the capacity each deadline requires.
 - Screen out experiments whose start windows close before you are free.
 - Check which pairs can run back to back on a shared active-time budget.
 - Compare fallback plans that share the fewest moves within budget.
 - Find the extra time each team would need to restore a feasible portfolio.
-
 - Find draft repairs that need both a restored move and more time.
 - Preview sets of reviews, rollbacks and retirements that free time and
   a slot while retaining an unstarted trial.
-
 - See available trial decisions and preview the capacity each review or
   rollback would release in a study round.
-
 - Locate cross-copy timing conflicts and join overlapping checkpoint exports
   from the same run.
-
 - Account for effort after a stop and separate the measurements available
   at that checkpoint from later evidence.
-
 - Show time tradeoffs and minimal restoration sets after losing draft options.
-
 - Plan partial team workloads and charge shared setup once per used group.
-
 - Portfolio rules support group count ranges and distinct move assignments.
-
 - Portfolio reports size disjoint alternatives and find replacement sets
   for a draft when named moves become unavailable.
-
 - Portfolio rules can limit effort by team and count participant-facing trials.
-
 - Portfolio rules support coverage groups and directed move dependencies.
   Draft reviews identify missed groups and unsatisfied pairs.
+- Recover interior omissions from two copies of one run with
+  `reconcile-history --recover-gaps`. The report traces recovered readings
+  to both originals and keeps earlier stops in effect.
+- Study comparisons and dossiers show which unstarted trials could still
+  fit after an overrun and the minutes each retirement option would free.
+- The Markdown debrief shows whether each checkpoint met, missed or lacked a
+  target reading. It separates newly triggered stops from all stops in effect
+  so a later success cannot obscure why the experiment stopped.
+- Source calendars group earlier review deadlines by the single publisher whose loss would cause them.
+- Portfolio drafts report each failed limit, missing or excluded move, incompatible pair and exposure conflict even when no alternative fits.
+- Source calendars show when a claim first falls below a chosen number of current named publishers.
+- Compare a draft portfolio with every closest feasible alternative, including the moves to add or remove and minutes left.
+- Compare checkpoint histories by elapsed hour to find later changes after a skipped reading. The original save rules still apply.
+- Limits and debriefs distinguish unused active minutes that fit before the deadline from those that cannot.
+- Portfolio reports identify joint losses of moves that would eliminate all feasible alternatives.
+- Study comparisons and dossiers show occupied slots, pending rollbacks
+  and exact time commitments, including multiple simultaneous capacity blocks.
+- Portfolio reports identify each minimal group of conflicting rules when
+  increasing the time budget and deadline cannot produce a feasible set.
+- When no combination fits, `portfolio` shows the smallest increases in
+  deadline hours and active minutes that would let a set fit, with all
+  matching move IDs. Every other rule stays fixed.
+- Source review joins and collections can preview partially completed choices and resume them after restore. A joined sheet still requires every conflict to be resolved.
+- `source-review-templates` recovers blank return templates from a retained study dispatch, so coordinators can keep completed reviews.
+- Matched and practical-effect reports now show the first timing conflict in each trial, including observations outside the comparison schedule.
+- Study comparisons and dossiers identify the first checkpoint pair that prevents advancement on timing grounds. A refused advance reports the same pair and both minute counts.
+- Screen candidate experiments against a finish deadline, with the latest finish and hours of slack for each move. The report identifies the latest start that could fit and flags experiments whose duration alone exceeds the deadline.
+- Repository checks verify which canonical document the link checker consults and confirm unsupported versions leave valid package inputs unchanged.
+- Study checks compare independently recorded source notes and observers across restored workspaces and verify that an unsuccessful comparison prevents recovery.
+- [Schedule source reviews by claim](docs/local-workflow.md#schedule-the-next-source-review) with an optional end date. The source audit lists the first day each declared statement loses all citations within the chosen age limit.
+- [Compare personal checkpoint histories](docs/local-workflow.md#compare-two-copies-of-a-checkpoint-history) and save a compatible continuation to a new file. Divergent histories report the first differing checkpoint and fields.
+- [Issue a review dispatch](docs/dispatch-source-reviews.md) before independent checks begin. The collector verifies the original starting sheet, assignment and both return slots before combining the edits.
+- [Combine two reviewers’ source checks](docs/join-source-reviews.md) from a shared starting sheet. Preserve completed check references, review competing claims or prices, and pass the resulting v1 sheet to the existing planner.
 
 ### Changed
 
@@ -72,6 +92,7 @@ The root `VERSION` file is the single source of the package version, and
   thresholds with no gap between success and stop.
 - The portfolio study instructions moved from `SKILL.md` to
   `references/portfolio-study.md`, so an ordinary request no longer loads them.
+- The release workflow adds its files to a release created on the GitHub releases page.
 - `scripts/check.py` runs the test files in parallel. A test file that collects
   no tests now fails the run. Use `--jobs 1` for one process.
 
@@ -86,18 +107,15 @@ The root `VERSION` file is the single source of the package version, and
   parsing fails and retains the parser's line and column.
 - Source review collection now distinguishes a changed reviewer label from
   a return for the other slot and a format mismatch from a different dispatch.
-
 - Source review joins identify which input sheet failed and give the original entry number for a malformed row.
 - When pending choices prevent a joined sheet from being written, both review commands report the count and first pending template position on standard error.
 - Review joins and collections now locate omitted choices in the original template and identify extra duplicate rows in the saved draft.
 - Source review joins and collections identify an invalid choice by its position in the saved file. Duplicate choices also identify the first occurrence.
 - Source review collection identifies the return and edit number to correct when an edit is invalid.
-
 - New review dispatches treat canonically equivalent Unicode spellings as the same reviewer label.
 - Reviewers combining source sheets or collecting dispatched returns can see trial timing conflicts before and after resolving claims.
 - Source stress and review plans show each trial's first timing conflict even when checked sources already support the result.
 - Source request receipts and return audits show the first conflicting time interval in each trial, including when a recovered measurement meets the threshold.
-
 - New advance decisions check the entire trial for impossible time intervals, including after a restore or a measurement correction. Existing reviews remain readable.
 - Study observations reject increases in active minutes that exceed the interval since the last reading. Existing archives still restore and identical retries leave the study unchanged.
 - History reconciliation shows cumulative decisions and stop reasons on both sides, including stops recorded after the first.
@@ -105,58 +123,6 @@ The root `VERSION` file is the single source of the package version, and
 - Timeline validation errors identify the failing checkpoint. History comparisons also identify which input to inspect.
 - Reviewing a timeline computes the plan digest once per history. Restoring a long handoff still checks each checkpoint against its recorded plan and move.
 - Source audits group canonically equivalent Unicode spellings of the same declared publisher, including accented names copied from different systems.
-
-### Added
-
-- Recover interior omissions from two copies of one run with
-  `reconcile-history --recover-gaps`. The report traces recovered readings
-  to both originals and keeps earlier stops in effect.
-- Study comparisons and dossiers show which unstarted trials could still
-  fit after an overrun and the minutes each retirement option would free.
-
-- The Markdown debrief shows whether each checkpoint met, missed or lacked a
-  target reading. It separates newly triggered stops from all stops in effect
-  so a later success cannot obscure why the experiment stopped.
-
-- Source calendars group earlier review deadlines by the single publisher whose loss would cause them.
-
-- Portfolio drafts report each failed limit, missing or excluded move, incompatible pair and exposure conflict even when no alternative fits.
-
-- Source calendars show when a claim first falls below a chosen number of current named publishers.
-
-- Compare a draft portfolio with every closest feasible alternative, including the moves to add or remove and minutes left.
-
-- Compare checkpoint histories by elapsed hour to find later changes after a skipped reading. The original save rules still apply.
-
-- Limits and debriefs distinguish unused active minutes that fit before the deadline from those that cannot.
-
-- Portfolio reports identify joint losses of moves that would eliminate all feasible alternatives.
-
-- Study comparisons and dossiers show occupied slots, pending rollbacks
-  and exact time commitments, including multiple simultaneous capacity blocks.
-
-- Portfolio reports identify each minimal group of conflicting rules when
-  increasing the time budget and deadline cannot produce a feasible set.
-
-- When no combination fits, `portfolio` shows the smallest increases in
-  deadline hours and active minutes that would let a set fit, with all
-  matching move IDs. Every other rule stays fixed.
-
-- Source review joins and collections can preview partially completed choices and resume them after restore. A joined sheet still requires every conflict to be resolved.
-- `source-review-templates` recovers blank return templates from a retained study dispatch, so coordinators can keep completed reviews.
-
-- Matched and practical-effect reports now show the first timing conflict in each trial, including observations outside the comparison schedule.
-- Study comparisons and dossiers identify the first checkpoint pair that prevents advancement on timing grounds. A refused advance reports the same pair and both minute counts.
-- Screen candidate experiments against a finish deadline, with the latest finish and hours of slack for each move. The report identifies the latest start that could fit and flags experiments whose duration alone exceeds the deadline.
-
-- Repository checks verify which canonical document the link checker consults and confirm unsupported versions leave valid package inputs unchanged.
-- Study checks compare independently recorded source notes and observers across restored workspaces and verify that an unsuccessful comparison prevents recovery.
-
-- [Schedule source reviews by claim](docs/local-workflow.md#schedule-the-next-source-review) with an optional end date. The source audit lists the first day each declared statement loses all citations within the chosen age limit.
-
-- [Compare personal checkpoint histories](docs/local-workflow.md#compare-two-copies-of-a-checkpoint-history) and save a compatible continuation to a new file. Divergent histories report the first differing checkpoint and fields.
-- [Issue a review dispatch](docs/dispatch-source-reviews.md) before independent checks begin. The collector verifies the original starting sheet, assignment and both return slots before combining the edits.
-- [Combine two reviewers’ source checks](docs/join-source-reviews.md) from a shared starting sheet. Preserve completed check references, review competing claims or prices, and pass the resulting v1 sheet to the existing planner.
 
 ## [2.9.0] - 2026-12-01
 
@@ -368,7 +334,8 @@ This is the first release since 0.2.0. Archives built from `main` between 2026-0
 - Added high-stakes Sources guidance, JSON schema mode, and a copy-ready worksheet.
 - Added deterministic packaging, checksums, CI, and installation guidance.
 
-[Unreleased]: https://github.com/EauDoon/unconventional-moves/commits/main/
+[Unreleased]: https://github.com/EauDoon/unconventional-moves/compare/v2.10.0...main
+[2.10.0]: https://github.com/EauDoon/unconventional-moves/compare/v0.4.0...v2.10.0
 [0.4.0]: https://github.com/EauDoon/unconventional-moves/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/EauDoon/unconventional-moves/compare/389dfc63ca09deeef85989a11db87e02b5327de5...v0.3.0
 [0.2.0]: https://github.com/EauDoon/unconventional-moves/compare/72566a4ef515578e912db454088c0c5f988f7968...389dfc63ca09deeef85989a11db87e02b5327de5

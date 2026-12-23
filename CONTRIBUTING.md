@@ -61,7 +61,8 @@ Keep a Changelog, and every change adds its entry under `[Unreleased]`.
 2. Run `python scripts/check.py` and
    `python scripts/versioning.py --check-tag vX.Y.Z`; both must pass.
 3. Merge the pull request with a merge commit, not a squash.
-4. On the updated `main`, run `git tag -a vX.Y.Z -m vX.Y.Z` and push the tag.
+4. On the updated `main`, run `git tag -a vX.Y.Z -m vX.Y.Z` and push the tag,
+   or create the tag from the releases page on GitHub.
    The release workflow checks the tag against `VERSION`, reruns the check
    set, builds the archive and checksum, attests the archive, and publishes a
    GitHub Release whose notes are that CHANGELOG section.
