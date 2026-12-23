@@ -11,6 +11,7 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Skip unavailable review days and replan claims after a named publisher withdrawal.
 - Check portfolios against first availability and find a serial order within the start windows.
 
 - Intersect the first available start with the finish deadline and recalculate fallback pairs after declared losses.
