@@ -262,6 +262,50 @@ class CheckpointReviewTests(unittest.TestCase):
             {"supports": "practice", "sources": [4, 5], "within_at_start": [4], "within_at_end": [4],
              "first_uncovered": None}]})
 
+    def test_blocked_days_can_make_a_deadline_impossible_but_leave_later_slots(self):
+        self.plan["sources"] = [
+            {"title": "Synthetic note", "url": f"https://example.org/{i}", "supports": str(i), "date": day}
+            for i, day in enumerate(["2026-12-06", "2026-12-09", "2026-12-09", "2026-12-09"])]
+        start, closed, end = "2026-12-10", "2026-12-11", "2026-12-13"
+        def schedule(*days):
+            return moves.audit_sources(self.plan, start, 3, end, reviews_per_day=2,
+                                       unavailable_on=days)["review_window"]["schedule"]
+        self.assertEqual(schedule(closed)["minimum_daily_capacity"], 2)
+        blocked = schedule(closed, start, start)
+        self.assertIsNone(blocked["minimum_daily_capacity"])
+        self.assertEqual(blocked["unavailable_on"], [start, closed])
+        self.assertEqual([r["review_on"] for r in blocked["reviews"]], [None, "2026-12-12", "2026-12-12", end])
+        self.assertEqual(schedule(start, closed, "2026-12-12", end)["unscheduled"], 4)
+        with self.assertRaises(ValueError):
+            schedule("2026-12-14")
+        with self.assertRaises(ValueError):
+            moves.audit_sources(self.plan, start, 3, end, unavailable_on=[closed])
+
+    def test_publisher_withdrawal_includes_url_twins_and_replans_on_the_same_calendar(self):
+        self.plan["sources"] = [
+            {"title": "Synthetic citation", "url": "https://example.org/" + path, "supports": str(i),
+             "date": "2026-12-10", "publisher": pub}
+            for i, (path, pub) in enumerate([("a#1", "Example Press"), ("b", "EXAMPLE PRESS"),
+                                            ("a#2", "Other"), ("c", "Other")])]
+        run = fixtures.FullWorkflowTests().run_cli
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td, "plan.json")
+            path.write_text(json.dumps(self.plan), encoding="utf-8")
+            args = ("sources", path, "--as-of", "2026-12-10", "--max-age-days", "3", "--min-publishers", "1",
+                    "--review-through", "2026-12-13", "--reviews-per-day", "1", "--unavailable-on", "2026-12-11")
+            loss = ("--without-publisher", "example   press")
+            result = json.loads(run(*args, *loss).stdout)
+            projected = result.pop("document_loss")
+            self.assertEqual(result, json.loads(run(*args).stdout))
+            self.assertEqual(projected.pop("excluded_publishers"), ["Example Press"])
+            self.assertEqual(projected["excluded_sources"], [1, 2, 3])
+            self.assertEqual(projected["schedule"]["unscheduled"], 2)
+            manual = run(*args, "--without-document", "1", "--without-document", "2")
+            self.assertEqual(projected, json.loads(manual.stdout)["document_loss"])
+            both = run(*args, *loss, "--without-document", "4")
+            self.assertEqual(json.loads(both.stdout)["document_loss"]["excluded_sources"], [1, 2, 3, 4])
+            self.assertNotEqual(run(*args, "--without-publisher", "Missing").returncode, 0)
+
     def test_document_withdrawal_and_daily_claim_reviews(self):
         self.plan["sources"] = [
             {"title": "Synthetic citation", "url": "https://example.org/" + path, "supports": claim,

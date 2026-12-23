@@ -233,6 +233,18 @@ a missed deadline and leaves later slots available. Check
 every deadline. Without an end date, only today's needs count.
 A slot does not establish fresh evidence or confirm a reviewer.
 
+Add `--unavailable-on 2026-12-24` with a daily limit to skip that date in
+both schedules. Repeat for other dates in the review window. Duplicate
+dates count once. If no open date exists by a deadline, no constant daily
+limit can cover every review and `minimum_daily_capacity` is null. Later
+reviews can still use the remaining open dates.
+
+Use `--without-publisher "Example Press"` to replan without all citations
+from a declared publisher. Labels use the publisher grouping rules.
+The separate `document_loss` also excludes matching URLs under other
+labels. Combine publisher and document flags for joint loss. An unknown
+publisher is an error. The original plan and baseline stay intact.
+
 ### Find claims that depend on one publisher
 
 With `--min-publishers`, read `review_window.single_publisher_losses`
