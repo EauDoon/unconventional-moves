@@ -158,6 +158,14 @@ class HighStakesSourcesTests(unittest.TestCase):
         self.assertEmptySources("## Sources\n\n- \t\n- \u200b\n1. <!-- Add a reference\n"
                                 "   when available. -->\n\n* * *\n\n")
 
+    def test_an_indented_code_block_stays_with_its_field(self):
+        line = "- **Stop condition:** Stop if either block displaces a non-negotiable commitment.\n"
+        for gap in ("", "\n"):
+            text = EXAMPLE.replace(line, line + gap + "  ```text\n  Send: hello\n  - Bounds: words\n  ```\n" + gap + "  Then wait.\n")
+            self.assertEqual(failures(text), [])
+            self.assertEqual(idea_fields(parse_response(text)["ideas"][0])["Stop condition"],
+                             "Stop if either block displaces a non-negotiable commitment. Send: hello - Bounds: words Then wait.")
+
     def test_fenced_example_is_not_a_source_declaration(self):
         self.assertEmptySources("## Sources\n\n```text\nSample reference goes here.\n```\n\n")
 

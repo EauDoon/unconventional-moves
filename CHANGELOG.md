@@ -76,6 +76,9 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Fixed
 
+- `validate_response.py` and `import-response` keep an indented code block with
+  its field. Before, the exact words of a message in a code block were dropped
+  without a warning.
 - Source review collection reports both edit numbers and the repeated
   field for duplicates. It distinguishes an unknown group from an invalid field.
 - Source review collection identifies the left or right return when JSON

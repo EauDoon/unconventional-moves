@@ -60,6 +60,9 @@ def corpus() -> dict[str, str]:
         "nested parens": BASIC.replace("(subtraction)", "(cut (one) step)"),
         "numbering": BASIC.replace("### Idea 3", "### Idea 4", 1), "wrong level": BASIC.replace("### Idea 2", "## Idea 2"),
         "fence": BASIC[:priority] + "```text\n### Idea 9: Inside (ignored)\n```\n\n" + BASIC[priority:],
+        "indented fence": BASIC.replace(stop, stop.rstrip("\n") + "\n  ```text\n  Exact words: here.\n\n  - Bounds: not a label\n  ```\n  And after.\n"),
+        "fence after a gap": BASIC.replace(stop, stop + "\n  ~~~\n  Exact words.\n  ~~~\n\n  And after.\n"),
+        "flush fence": BASIC.replace(stop, stop + "\n```\nExact words.\n```\n"),
         "open fence": BASIC[:priority] + "~~~\n" + BASIC[priority:],
         "two priorities": BASIC + "\n" + BASIC[priority:], "trailing text": BASIC + "\nGood luck.\n",
         "wrapped priority": BASIC.rstrip("\n") + "\nand write it down.\n",
@@ -130,6 +133,39 @@ class PageLogicTests(unittest.TestCase):
             page = run_core("planFrom(toModel(input), ' A goal ')", text)
             self.assertEqual(page, import_response(text, "A goal"))
 
+    def test_no_text_inside_an_idea_disappears(self):
+        bullet = "- **Success signal:** Both blocks start within fifteen minutes of the cue.\n"
+        for extra in ("  ```\n  Exact words\n  ```\n", "\n```\nExact words\n```\n", "\nExact words\n\n", "- Exact words\n"):
+            with self.subTest(extra=extra):
+                found = run_core("Object.values(toModel(input).ideas[0].fields).join()", BASIC.replace(bullet, bullet + extra))
+                self.assertIn("Exact words", found)
+                self.assertIn("Twenty minutes total", found)
+
+    def test_export_refuses_what_it_cannot_record(self):
+        final = CAFE.index("**Prioritized action:**")
+        rendered = CAFE.replace("### ", "").replace("**", "")
+        at = rendered.index("Prioritized action:")
+        cases = [[CAFE, False, ""], [CAFE, True, "--high-stakes"],
+                 [CAFE[:final] + "## Sources\n\n- A record.\n\n" + CAFE[final:], False, "lists sources"],
+                 [rendered[:at] + "Sources\n\nA record.\n\n" + rendered[at:], False, "lists sources"],
+                 [CAFE + "\nGood luck.\n", False, "nothing may follow"]]
+        found = run_core("input.map(([text, high]) => { try { planFrom(toModel(text), 'g', high); return ''; } "
+                         "catch (e) { return e.message; } })", cases)
+        for (_, _, wanted), message in zip(cases, found):
+            self.assertIn(wanted, message)
+            self.assertEqual(bool(wanted), bool(message))
+
+    def test_a_plan_copied_from_a_chat_opens_and_gaps_are_named(self):
+        text = (ROOT / "examples/example-plan.json").read_text(encoding="utf-8")
+        for wrapped in ("```json\n" + text + "```\n", "Here is the plan:\n\n" + text, "Here:\n```\n" + text + "\n```\nDone."):
+            self.assertEqual(run_core("toModel(input)", wrapped), run_core("toModel(input)", text))
+        plan = json.loads(text)
+        plan["prioritized_action"] = "Start move-03 because it teaches more than move-01."
+        self.assertEqual(run_core("toModel(input).pick", json.dumps(plan)), 3)
+        del plan["moves"][0]["stop_condition"], plan["prioritized_action"]
+        self.assertEqual(run_core("toModel(input).problems", json.dumps(plan)),
+                         ["move 1 has no Stop condition", "the plan has no prioritized action"])
+
     def test_the_first_named_idea_is_the_pick(self):
         self.assertEqual(run_core("toModel(input).pick", CAFE), 1)
         swapped = CAFE[:CAFE.index("**Prioritized action:**")] + ("**Prioritized action:** Start Idea 3. Idea 1 is the "
@@ -175,11 +211,13 @@ class PageLogicTests(unittest.TestCase):
 
         cases = [(None, 50, "idle"), (run(), 50, "run"), (run(), 100, "wait"), (run(entry("seen")), 50, "ok"),
                  (run(entry("seen"), entry("unknown", True)), 50, "stop"), (run(entry("unknown", True), entry("seen")), 500, "stop"),
+                 (run(entry("seen"), entry("missed")), 500, "wait"), (run(entry("missed"), entry("seen")), 50, "wait"),
                  (run(entry("missed")), 50, "run"), (run(entry("missed")), 500, "wait")]
         found = run_core("input.map(([run, now]) => verdict(run, now))", [[item, now] for item, now, _ in cases])
         self.assertEqual([item["key"] for item in found], [key for _, _, key in cases])
         self.assertIn("unknown, not a failure", found[2]["text"])
-        self.assertNotIn("unknown, not a failure", found[7]["text"])
+        self.assertEqual({item["title"] for item in found[6:8]}, {"Mixed readings"})
+        self.assertNotIn("unknown, not a failure", found[-1]["text"])
 
     def test_result_message_carries_the_original_plan(self):
         report = run_core("reportFor(toModel(input.text), 2, input.run)", {"text": CAFE, "run": {
