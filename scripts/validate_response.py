@@ -101,9 +101,11 @@ def _interrupts(line: str) -> bool:
 def parse_response(text: str) -> dict:
     """Return the ideas, labeled fields, Sources markers, and priority paragraphs.
 
-    Lines end only at LF, CRLF, or CR, as in Markdown. Fenced code blocks are
-    ignored, and a fence closes only on a run of its own character at least as
-    long as the one that opened it. A labeled bullet keeps every line that
+    Lines end only at LF, CRLF, or CR, as in Markdown. The text of a
+    fenced code block is never read as headings, labels, or markers. An indented
+    block inside a labeled bullet stays part of that field, as it renders; any
+    other block ends the field. A fence closes only on a run of its own character
+    at least as long as the one that opened it. A labeled bullet keeps every line that
     renders inside it: the lines that follow it up to a blank line, indented or
     not, and indented paragraphs after a blank line. The lines after a priority
     label continue that paragraph until a blank line or a new block. A Sources
@@ -135,11 +137,17 @@ def parse_response(text: str) -> dict:
             closing = _CLOSING_FENCE.match(line)
             if closing and closing.group(1)[0] == fence[0] and len(closing.group(1)) >= len(fence):
                 fence = None
+                field_gap = True
+            elif open_field is not None:
+                open_field.append(line)
             continue
         opening = _FENCE.match(line)
         if opening:
             fence = opening.group(1)
-            open_field = open_priority = paragraph_line = None
+            if not line.startswith(" "):
+                open_field = None
+            field_gap = False
+            open_priority = paragraph_line = None
             content_lines.append(number)
             continue
         if not line.strip():

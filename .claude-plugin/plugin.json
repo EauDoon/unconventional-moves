@@ -1,0 +1,10 @@
+{
+  "name": "unconventional-moves",
+  "description": "An LLM skill that finds five to seven approaches working through different causes, then picks one small experiment to start within 48 hours.",
+  "author": { "name": "EauDoon", "url": "https://github.com/EauDoon" },
+  "homepage": "https://github.com/EauDoon/unconventional-moves",
+  "repository": "https://github.com/EauDoon/unconventional-moves",
+  "license": "MIT",
+  "keywords": ["strategy", "decision-making", "experiments"],
+  "skills": ["./skill/"]
+}

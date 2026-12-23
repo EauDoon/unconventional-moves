@@ -112,6 +112,33 @@ def held_out_prompt_leaks() -> list[str]:
 
 
 class EvaluationFixtureTests(unittest.TestCase):
+    def test_december_comparison_covers_the_shipped_skill(self):
+        """The shipped text is the text that was compared, plus the declared sentences."""
+        untested = (" If the normal rate turns out to differ from the one the bar was built on, say so and restate "
+                    "the bar as the same proportion of the real rate.",
+                    " Reaching the planned end of the test is not a stop condition; read the result.")
+        path = ROOT / "evals/skill-comparison-2026-12-23.jsonl"
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        kinds = {kind: [row for row in rows if row["type"] == kind] for kind in ("skill", "brief", "response", "judgment")}
+        revised = next(row for row in kinds["skill"] if row["arm"] == "revised")
+        current = (ROOT / "skill/unconventional-moves/SKILL.md").read_text(encoding="utf-8")
+        for sentence in untested:
+            self.assertEqual(current.count(sentence), 1)
+            current = current.replace(sentence, "")
+        self.assertEqual(current, revised["text"],
+                         "SKILL.md changed: compare it again, or record here that the change is untested")
+        for row in [revised, *kinds["response"]]:
+            self.assertEqual(hashlib.sha256(row["text"].encode("utf-8")).hexdigest(), row["sha256"])
+        briefs = {row["id"] for row in kinds["brief"]}
+        self.assertEqual(briefs, set(range(1, 12)))
+        self.assertEqual({(row["id"], row["arm"]) for row in kinds["response"]},
+                         {(brief, arm) for brief in briefs for arm in ("previous", "revised")})
+        # The published table must match the recorded preferences.
+        summary = (ROOT / "evals/skill-comparison-2026-12-23.md").read_text(encoding="utf-8")
+        for number in (1, 2, 3):
+            choices = [choice for row in kinds["judgment"] if row["round"] == number for choice in row["preferences"]]
+            self.assertRegex(summary, rf"(?m)^\| {number}, .*\| {choices.count('revised')} of {len(choices)} \|$")
+
     def test_recorded_probe_integrity_not_semantic_quality(self):
         records = [json.loads(line) for line in (ROOT / "evals/session-probe.jsonl").read_text(encoding="utf-8").splitlines()]
         responses = [row for row in records if row["record_type"] == "response"]
@@ -127,15 +154,6 @@ class EvaluationFixtureTests(unittest.TestCase):
             if row["record_type"] == "instructions":
                 for filename, entry in row["files"].items():
                     self.assertEqual(hashlib.sha256(entry["text"].encode("utf-8")).hexdigest(), entry["sha256"])
-                    if row["condition"] == "revised":
-                        current = (ROOT / "skill/unconventional-moves" / filename).read_text(encoding="utf-8")
-                        # The original prompt's instructions are frozen in the probe.
-                        # The 2.0 portfolio follow-up has no behavioral probe yet.
-                        if filename == "SKILL.md":
-                            original, divider, _ = current.partition("\n## Follow a portfolio across rounds\n")
-                            self.assertTrue(divider)
-                            current = original
-                        self.assertEqual(current, entry["text"].replace("\r\n", "\n"))
         results = json.loads((ROOT / "evals/results.json").read_text(encoding="utf-8"))
         scored = results["records"]
         self.assertEqual(len(scored), 22)

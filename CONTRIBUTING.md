@@ -39,7 +39,9 @@ and evidence boundaries.
    `scripts/validate.py`, both example plan validators, the example response
    check, the outcome replay,
    `python -m unittest discover -s tests -v`, `evals/runner.py`, and a
-   package build. Use a verified Python interpreter.
+   package build. Test files run in parallel; `--jobs 1` uses one process.
+   Use a verified Python interpreter. Install Node.js to include the checks
+   that compare the Move Desk page with the Python checker.
 5. Build twice in fresh directories, compare checksums in the same environment,
    and exercise the extracted package away from the checkout.
 6. Review the diff, trust claims, compatibility, links, privacy, punctuation, and
