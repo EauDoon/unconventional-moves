@@ -165,6 +165,8 @@ class HighStakesSourcesTests(unittest.TestCase):
             self.assertEqual(failures(text), [])
             self.assertEqual(idea_fields(parse_response(text)["ideas"][0])["Stop condition"],
                              "Stop if either block displaces a non-negotiable commitment. Send: hello - Bounds: words Then wait.")
+        text = EXAMPLE.replace(line, line + "  ```\n  Send: hello\n  ```\nA new paragraph.\n")
+        self.assertTrue(idea_fields(parse_response(text)["ideas"][0])["Stop condition"].endswith("Send: hello"))
 
     def test_fenced_example_is_not_a_source_declaration(self):
         self.assertEmptySources("## Sources\n\n```text\nSample reference goes here.\n```\n\n")
