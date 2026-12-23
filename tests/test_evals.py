@@ -113,16 +113,19 @@ def held_out_prompt_leaks() -> list[str]:
 
 class EvaluationFixtureTests(unittest.TestCase):
     def test_december_comparison_covers_the_shipped_skill(self):
-        """The shipped text is the text that was compared, plus one declared sentence."""
+        """The shipped text is the text that was compared, plus the declared sentences."""
         untested = (" If the normal rate turns out to differ from the one the bar was built on, say so and restate "
-                    "the bar as the same proportion of the real rate.")
+                    "the bar as the same proportion of the real rate.",
+                    " Reaching the planned end of the test is not a stop condition; read the result.")
         path = ROOT / "evals/skill-comparison-2026-12-23.jsonl"
         rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
         kinds = {kind: [row for row in rows if row["type"] == kind] for kind in ("skill", "brief", "response", "judgment")}
         revised = next(row for row in kinds["skill"] if row["arm"] == "revised")
         current = (ROOT / "skill/unconventional-moves/SKILL.md").read_text(encoding="utf-8")
-        self.assertEqual(current.count(untested), 1)
-        self.assertEqual(current.replace(untested, ""), revised["text"],
+        for sentence in untested:
+            self.assertEqual(current.count(sentence), 1)
+            current = current.replace(sentence, "")
+        self.assertEqual(current, revised["text"],
                          "SKILL.md changed: compare it again, or record here that the change is untested")
         for row in [revised, *kinds["response"]]:
             self.assertEqual(hashlib.sha256(row["text"].encode("utf-8")).hexdigest(), row["sha256"])

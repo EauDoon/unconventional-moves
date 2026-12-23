@@ -11,7 +11,7 @@ brief, all 22 answers, the preferences and the text of the round 3 skill.
 | --- | --- | --- |
 | 1, briefs 1 to 4 | First draft | 3 of 8 |
 | 2, briefs 5 to 8 | Second draft | 4 of 8 |
-| 3, briefs 9 to 11 | Final text, less one sentence | 4 of 6 |
+| 3, briefs 9 to 11 | Final text, less two sentences | 4 of 6 |
 
 The first draft lost. Its ideas were more distinct, but the answers were longer
 and its first step studied old records when it could have reached the people
@@ -50,6 +50,7 @@ answers passed.
 - Eleven briefs is a small sample, with one answer per brief and skill.
 - This follows written instructions. Whether a host loads the skill on its own
   was NOT RUN, and the skill description changed in this revision.
-- After round 3 one sentence was added on restating the bar when the normal
-  rate turns out to be different. That sentence was not tested.
+- After round 3 two sentences were added to the results section: restate the bar
+  when the normal rate turns out to be different, and do not treat the planned
+  end of a test as a stop condition. They were not tested.
 - The round 1 and 2 drafts were not kept. No idea was tried in the real world.
