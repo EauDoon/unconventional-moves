@@ -11,7 +11,8 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
-- Move Desk (`docs/index.html`): a single offline page to paste an answer,
+- Move Desk (`docs/index.html`), also at https://eaudoon.github.io/unconventional-moves/:
+  a single offline page to paste an answer,
   compare two ideas, log a test and copy the result back to an assistant.
 - The skill reads a returned result against the plan as written, with one next step.
 - `references/lenses.md`: sixteen questions for finding a different cause.

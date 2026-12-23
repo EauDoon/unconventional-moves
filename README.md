@@ -60,7 +60,7 @@ The most useful line in your own brief is what you already tried and what happen
 
 <p align="center"><img src=".github/assets/move-desk.jpg" alt="The Move Desk page. A map shows five numbered routes from now to the goal around a dotted line marked the usual approach. The chosen idea, Sit first, order second, is open beside it." width="100%"></p>
 
-**Move Desk** is one HTML file, [docs/index.html](docs/index.html). Download it or open it from a checkout; it works offline and sends nothing.
+**[Open Move Desk](https://eaudoon.github.io/unconventional-moves/)**. It is one HTML file, [docs/index.html](docs/index.html), so you can also download it and use it offline. It sends nothing.
 
 1. Paste an answer. It also reads text copied from a chat window, and plan files in JSON.
 2. Compare any two ideas field by field.
