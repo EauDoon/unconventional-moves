@@ -1,6 +1,6 @@
 # Skill comparison, 23 Dec 2026
 
-This compares the skill at commit `07777b4` ("previous") with the revision that
+This compares the skill at commit `43f6927` ("previous") with the revision that
 moved the study commands into a reference file and rewrote the method
 ("revised"). [Raw evidence](skill-comparison-2026-12-23.jsonl) holds every
 brief, all 22 answers, the preferences and the text of the round 3 skill.

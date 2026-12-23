@@ -25,7 +25,7 @@ The behavioral suite stays outside the installed skill.
 
 ## Optional model-neutral comparison
 
-1. Preserve baseline commit `8ff036ac4ab9d177324f8c35213014def9dc2b38`
+1. Preserve baseline commit `006ea5a1f089ce1f5f2f075e221c9cf2f2693c5e`
    and the revised skill directory, including metadata and bundled references.
    Record each file's SHA-256 and the revision commit or working-tree hash.
    Freeze both before generation. Do not tune on the five `held_out` cases.
