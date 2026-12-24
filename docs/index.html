@@ -230,12 +230,13 @@ footer p{flex:1 1 320px}
 const LABELS = ["Concrete move","Why overlooked","48-hour test","Success signal","Stop condition","Evidence status","Bounds"];
 const KEYS = ["concrete_move","why_overlooked","test_48h","success_signal","stop_condition","evidence_status","bounds"];
 const EXTRA = "Also in this idea";
+// Lines end only at LF, CRLF or CR. The s flag lets . match U+2028 and U+2029, as in Python.
 const RE = {
-  fence:/^ {0,3}(`{3,}|~{3,})/, closing:/^ {0,3}(`{3,}|~{3,})$/, heading:/^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/,
-  idea:/^###[ \t]+Idea[ \t]+([0-9]+)[ \t]*:[ \t]*(.*)$/, setext:/^ {0,3}(?:=+|-+)$/, bullet:/^[-*+][ \t]+(.*)$/,
-  bold:/^\*\*([^*:]+?)(?::\*\*|\*\*:)[ \t]*(.*)$/, plain:/^([^*:]+?):(?:[ \t]+(.*))?$/,
-  priority:/^(?:\*\*Prioritized action(?::\*\*|\*\*:)|Prioritized action:)[ \t]*(.*)$/,
-  sources:/^(?:\*\*Sources(?::\*\*|\*\*:?)|Sources:)(?:[ \t](.*))?$/i
+  fence:/^ {0,3}(`{3,}|~{3,})/, closing:/^ {0,3}(`{3,}|~{3,})$/, heading:/^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/s,
+  idea:/^###[ \t]+Idea[ \t]+([0-9]+)[ \t]*:[ \t]*(.*)$/s, setext:/^ {0,3}(?:=+|-+)$/, bullet:/^[-*+][ \t]+(.*)$/s,
+  bold:/^\*\*([^*:]+?)(?::\*\*|\*\*:)[ \t]*(.*)$/s, plain:/^([^*:]+?):(?:[ \t]+(.*))?$/s,
+  priority:/^(?:\*\*Prioritized action(?::\*\*|\*\*:)|Prioritized action:)[ \t]*(.*)$/s,
+  sources:/^(?:\*\*Sources(?::\*\*|\*\*:?)|Sources:)(?:[ \t](.*))?$/is
 };
 const squash = parts => parts.join(" ").split(/\s+/).filter(Boolean).join(" ");
 const visible = text => /[^\s\p{Cf}]/u.test(text || "");
@@ -360,12 +361,12 @@ function checkAnswer({ideas, sources, priorities, last}) {
 }
 // Text copied from a rendered chat has no # or * marks. Put them back so it can be read.
 function restoreMarks(text) {
-  const label = new RegExp("^(?:[-*+\u2022]\\s*)?(?:\\*\\*)?(" + LABELS.join("|") + ")(?:\\*\\*)?:(?:\\*\\*)?\\s*(.*)$", "i");
+  const label = new RegExp("^(?:[-*+\u2022]\\s*)?(?:\\*\\*)?(" + LABELS.join("|") + ")(?:\\*\\*)?:(?:\\*\\*)?\\s*(.*)$", "is");
   let inField = false;
   const lines = text.split(/\r\n|\r|\n/);
   const labelNext = at => { const next = lines.slice(at + 1).find(entry => entry.trim()); return Boolean(next && label.test(next.trim())); };
   return lines.map((raw, at) => {
-    const line = raw.trim(), idea = /^(?:#{1,6}\s*)?(?:\*\*)?Idea\s+([0-9]+)\s*[:.]\s*(.*?)(?:\*\*)?$/i.exec(line), field = label.exec(line);
+    const line = raw.trim(), idea = /^(?:#{1,6}\s*)?(?:\*\*)?Idea\s+([0-9]+)\s*[:.]\s*(.*?)(?:\*\*)?$/is.exec(line), field = label.exec(line);
     if (idea && (!inField || /\)$/.test(idea[2]) || labelNext(at))) { inField = false; return `### Idea ${idea[1]}: ${idea[2]}`; }
     if (field) { inField = true; return `- **${canonical(field[1])}:** ${field[2]}`; }
     if (isSourcesTitle(line.replace(/^#+\s*/, ""))) { inField = false; return "## Sources"; }

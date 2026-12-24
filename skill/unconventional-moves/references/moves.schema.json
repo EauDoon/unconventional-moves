@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://oonyl.github.io/unconventional-moves/schemas/moves.schema.json",
+  "$id": "https://github.com/EauDoon/unconventional-moves/blob/main/schemas/moves.schema.json",
   "title": "Unconventional Moves plan",
   "type": "object",
   "additionalProperties": false,
