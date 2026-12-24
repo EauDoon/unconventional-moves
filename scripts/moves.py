@@ -875,8 +875,9 @@ def source_review_window(plan: dict, sources: list, reference: date, through: da
     return result
 
 
-def _review_schedule(claims, reference, capacity, unavailable=()):
-    """One review per claim. Earlier deadlines get first use of equal daily slots."""
+def _review_schedule(claims, reference, capacity, unavailable=(), extra_reviews=None):
+    """Book the earliest open slots in deadline order, breaking ties by claim order."""
+    extra = extra_reviews or {}
     deadlines = []
     for index, row in enumerate(claims, 1):
         due = row.get("publisher_coverage", {}).get("first_below_minimum", row["first_uncovered"])
@@ -885,28 +886,51 @@ def _review_schedule(claims, reference, capacity, unavailable=()):
     booked = minimum = 0
     reviews = []
     closed = sorted(unavailable)
-    skipped = offset = 0
+    skipped = added = 0
+    offers = iter(sorted(extra.items()))
+    offer = next(offers, None)
+    current = reference
+    used = 0
+    relief, blocked = {}, []
     for count, (due, index) in enumerate(sorted(deadlines), 1):
         deadline = date.fromisoformat(due)
         while skipped < len(closed) and closed[skipped] <= deadline:
             skipped += 1
+        while offer and offer[0] <= deadline:
+            added += offer[1]
+            offer = next(offers, None)
         days = (deadline - reference).days + 1 - skipped
         # A deadline before the first open day cannot be met at any capacity.
         if not days:
             minimum = None
         elif minimum is not None:
-            minimum = max(minimum, (count + days - 1) // days)
+            minimum = max(minimum, (count - added + days - 1) // days)
         slot = None
-        if booked < days * capacity:
-            day = reference + timedelta(days=booked // capacity + offset)
-            while day in unavailable:
-                offset += 1
-                day += timedelta(days=1)
-            slot = day.isoformat()
+        if booked < days * capacity + added:
+            while current in unavailable or used == capacity + extra.get(current, 0):
+                current += timedelta(days=1)
+                used = 0
+            slot = current.isoformat()
+            used += 1
             booked += 1
+        elif not days:
+            blocked.append(index)
+        else:
+            # Each missed claim needs one more slot by this deadline.
+            # Offer it as late as possible, leaving earlier days unchanged.
+            latest = deadline
+            while latest in unavailable:
+                latest -= timedelta(days=1)
+            relief[latest] = relief.get(latest, 0) + 1
         reviews.append({"claim": index, "due": due, "review_on": slot})
     result = {"reviews_per_day": capacity, "minimum_daily_capacity": minimum,
               "unscheduled": len(reviews) - booked, "reviews": reviews}
+    def dated_slots(slots):
+        return [{"date": day.isoformat(), "count": n} for day, n in sorted(slots.items())]
+
+    if extra:
+        result["extra_reviews"] = dated_slots(extra)
+    result["recovery"] = {"extra_reviews": dated_slots(relief), "blocked_claims": blocked}
     if closed:
         result["unavailable_on"] = [day.isoformat() for day in closed]
     return result
@@ -914,7 +938,7 @@ def _review_schedule(claims, reference, capacity, unavailable=()):
 
 def audit_sources(plan: dict, as_of: str, max_age_days: int, review_through: str | None = None,
                   min_publishers: int | None = None, *, without_document=(), reviews_per_day=None,
-                  unavailable_on=(), without_publisher=()) -> dict:
+                  unavailable_on=(), without_publisher=(), extra_reviews=()) -> dict:
     reference = iso_date(as_of)
     if type(max_age_days) is not int or not 0 <= max_age_days <= 36500:
         raise ValueError("max age must be an integer from 0 to 36500 days")
@@ -943,6 +967,8 @@ def audit_sources(plan: dict, as_of: str, max_age_days: int, review_through: str
             "limitation": "Dates are user-declared. No URL was opened and no publisher, claim, relevance, or actual currency was verified."}
     if reviews_per_day is not None and (type(reviews_per_day) is not int or reviews_per_day < 1):
         raise ValueError("reviews per day must be a positive integer")
+    if extra_reviews and not reviews_per_day:
+        raise ValueError("extra-reviews requires reviews-per-day")
     if unavailable_on and not reviews_per_day:
         raise ValueError("unavailable-on requires reviews-per-day")
     if review_through is not None or min_publishers is not None or without_document or without_publisher or reviews_per_day:
@@ -951,10 +977,19 @@ def audit_sources(plan: dict, as_of: str, max_age_days: int, review_through: str
         if any(day < reference or day > through for day in unavailable):
             raise ValueError("unavailable-on must fall inside the review window")
 
+        extra = {}
+        for day, count in extra_reviews:
+            on = iso_date(day)
+            if on < reference or on > through or on in unavailable:
+                raise ValueError("extra-reviews requires an open date inside the review window")
+            if on in extra or type(count) is not int or count < 1:
+                raise ValueError("extra-reviews requires one positive count per date")
+            extra[on] = count
+
         def project(rows):
             window = source_review_window(plan, rows, reference, through, max_age_days, min_publishers)
             if reviews_per_day:
-                window["schedule"] = _review_schedule(window["claims"], reference, reviews_per_day, unavailable)
+                window["schedule"] = _review_schedule(window["claims"], reference, reviews_per_day, unavailable, extra)
             return window
 
         report["review_window"] = project(sources)
@@ -1624,6 +1659,8 @@ def main(argv: list[str] | None = None) -> int:
                          help="exclude a date from both review schedules (repeatable)")
     sources.add_argument("--reviews-per-day", type=int,
                          help="schedule one review per claim with a projected shortfall")
+    sources.add_argument("--extra-reviews", nargs=2, metavar=("DATE", "COUNT"), action="append", default=[],
+                         help="add review slots on one open date, once per date")
     sources.add_argument("--output", type=Path)
     screen = commands.add_parser("screen", help="Shortlist declared bounds without ranking or selecting moves")
     screen.add_argument("plan", type=Path)
@@ -1772,10 +1809,13 @@ def main(argv: list[str] | None = None) -> int:
                                   available_after_hours=args.available_after_hours, serial_pairs=args.serial_pairs)
             emit(json.dumps(result, indent=2) + "\n", args.output)
         elif args.command == "sources":
+            if any(not re.fullmatch(r"[0-9]+", n) for _, n in args.extra_reviews):
+                raise ValueError("extra-reviews requires a positive integer count")
             result = audit_sources(plan_input(args.plan), args.as_of, args.max_age_days,
                                    args.review_through, args.min_publishers,
                                    without_document=args.without_document, reviews_per_day=args.reviews_per_day,
-                                   without_publisher=args.without_publisher, unavailable_on=args.unavailable_on)
+                                   without_publisher=args.without_publisher, unavailable_on=args.unavailable_on,
+                                   extra_reviews=[(day, int(n)) for day, n in args.extra_reviews])
             emit(json.dumps(result, indent=2) + "\n", args.output)
         elif args.command == "limits":
             result = review_limits(plan_input(args.plan), json_input(args.observations))

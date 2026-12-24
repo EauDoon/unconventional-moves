@@ -239,6 +239,23 @@ dates count once. If no open date exists by a deadline, no constant daily
 limit can cover every review and `minimum_daily_capacity` is null. Later
 reviews can still use the remaining open dates.
 
+### Staff a missed review
+
+If two claims need review today and your normal limit is one, an extra
+slot tomorrow cannot cover today's shortfall. For a window starting on
+10 December, try `--reviews-per-day 1 --extra-reviews 2026-12-10 1`.
+Repeat the option for other open dates. Give each date once and use a
+positive whole number. Both the baseline and any loss projection include
+the dated slots. The minimum daily limit counts only the regular slots
+still needed and can reach zero when extras cover every claim.
+
+Each schedule includes a `recovery` plan. Its `extra_reviews` lists the
+fewest additional slots needed on open days, placed on the last open
+day by each missed deadline. To try the plan, add each count to any
+extras already supplied for that date and run the command again. Claims
+in `blocked_claims` have no open day by their deadline. Review those
+dates separately. Recovery suggestions do not change the bookings.
+
 Use `--without-publisher "Example Press"` to replan without all citations
 from a declared publisher. Labels use the publisher grouping rules.
 The separate `document_loss` also excludes matching URLs under other

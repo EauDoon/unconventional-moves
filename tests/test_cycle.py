@@ -262,6 +262,43 @@ class CheckpointReviewTests(unittest.TestCase):
             {"supports": "practice", "sources": [4, 5], "within_at_start": [4], "within_at_end": [4],
              "first_uncovered": None}]})
 
+    def test_dated_review_slots_and_minimum_relief_follow_claim_deadlines(self):
+        self.plan["sources"] = [
+            {"title": "Note", "url": f"https://example.org/{i}", "supports": str(i), "date": "2026-12-" + day}
+            for i, day in enumerate(["06", "06", "09", "09", "09"])]
+        run = fixtures.FullWorkflowTests().run_cli
+        start, end = "2026-12-10", "2026-12-13"
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td, "plan.json")
+            path.write_text(json.dumps(self.plan), encoding="utf-8")
+            base = ("sources", path, "--as-of", start, "--max-age-days", "3", "--review-through", end)
+            args = (*base, "--reviews-per-day", "1")
+            add = ("--extra-reviews", start, "1")
+
+            def schedule(*options):
+                return json.loads(run(*args, *options).stdout)["review_window"]["schedule"]
+
+            closed = ("--unavailable-on", "2026-12-11")
+            remedy = schedule(*closed)["recovery"]
+            self.assertEqual(remedy, {"extra_reviews": [{"date": start, "count": 1}, {"date": end, "count": 1}],
+                                      "blocked_claims": []})
+            fixed = schedule(*closed, *add, "--extra-reviews", end, "1")
+            self.assertEqual((fixed["unscheduled"], fixed["minimum_daily_capacity"]), (0, 1))
+            self.assertEqual(fixed["recovery"]["extra_reviews"], [])
+            self.assertEqual(schedule("--extra-reviews", end, "6")["unscheduled"], 1)
+            blocked = schedule("--unavailable-on", start)
+            self.assertEqual(blocked["recovery"], {"extra_reviews": [], "blocked_claims": [1, 2]})
+            self.assertIsNone(blocked["minimum_daily_capacity"])
+            loss = json.loads(run(*args, *add, "--without-document", "3").stdout)
+            self.assertEqual(loss["review_window"]["schedule"]["unscheduled"], 0)
+            self.assertEqual(loss["document_loss"]["schedule"]["unscheduled"], 1)
+            out = Path(td, "invalid.json")
+            for cmd in ((*base, *add), (*args, *add, *add), (*args, *add, "--unavailable-on", start),
+                        (*args, "--extra-reviews", start, "0"), (*args, "--extra-reviews", end, "1.5"),
+                        (*args, "--extra-reviews", "2026-12-14", "1")):
+                self.assertNotEqual(run(*cmd, "--output", out).returncode, 0)
+                self.assertFalse(out.exists())
+
     def test_blocked_days_can_make_a_deadline_impossible_but_leave_later_slots(self):
         self.plan["sources"] = [
             {"title": "Synthetic note", "url": f"https://example.org/{i}", "supports": str(i), "date": day}
