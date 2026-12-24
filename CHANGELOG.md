@@ -9,6 +9,10 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+### Added
+
+- `AGENTS.md` tells a coding agent that changes this repository how much to test: the tests for its change while it works, then the full set once.
+
 ### Changed
 
 - Let portfolio planners review surviving sets and their frontier before choosing a draft.
