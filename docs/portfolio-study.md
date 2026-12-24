@@ -6,6 +6,23 @@ bounds fit. A study records which moves a person chose, what was reported
 during each trial, and why the next round differs. Nothing here starts an
 external activity.
 
+## Check availability before drafting
+
+Run `python scripts/moves_cli.py portfolio examples/bounded-plan.json --rules examples/portfolio-rules.json --unavailable move-04`.
+The original three feasible sets stay in the report. The new
+`availability_review` contains the surviving sets and recalculates their
+frontier. Here the only choice left is move-01 with move-05 at 25 minutes.
+Repeat the flag to model simultaneous losses. A required move that is
+unavailable leaves zero feasible sets. Duplicate or unknown IDs fail.
+
+Use `loss_impact` to plan ahead even before you know which move will drop
+out. Each row considers one loss from the original plan, independently
+of any flags. It keeps the best feasible mechanism count and every rule
+except the total minute budget. At 22 minutes, losing move-04 costs three
+extra minutes to keep two mechanisms. All cheapest sets appear as
+`witnesses`. A null cost means that extra time alone cannot recover that
+breadth. If no set was feasible to start with, this list is empty.
+
 ## Prepare for unavailable moves
 
 With a two-move minimum and maximum, a 30-minute budget and no other
