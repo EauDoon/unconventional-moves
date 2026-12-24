@@ -16,6 +16,49 @@ class PortfolioTests(unittest.TestCase):
     def setUp(self):
         self.plan = read_plan(PLAN)
 
+    def test_serial_gaps_and_precedence_match_all_orders(self):
+        from itertools import permutations
+        moves = self.plan["moves"]
+        a, b, c, d, _ = [m["id"] for m in moves]
+        for move, duration, latest in zip(moves, (4, 2, 3, 1, 5), (6, 3, 7, 2, 9)):
+            move["experiment"].update(duration_hours=duration, start_within_hours=latest)
+        base = {"max_minutes": 150, "serial": True}
+        for gap in (0, 1, 3):
+            for before in ([], [[c, a]], [[c, a], [a, b]], [[a, b], [b, d], [d, a]]):
+                legal = set()
+                for size in range(1, len(moves) + 1):
+                    for order in permutations(moves, size):
+                        ids = [m["id"] for m in order]
+                        if any(u in ids and v in ids and ids.index(u) > ids.index(v) for u, v in before):
+                            continue
+                        clock = 1
+                        for move in order:
+                            if clock > move["experiment"]["start_within_hours"]:
+                                break
+                            clock += move["experiment"]["duration_hours"] + gap
+                        else:
+                            legal.add(tuple(sorted(ids)))
+                rules = dict(base, serial_gap_hours=gap, serial_before=before, available_after_hours=1)
+                rows = analyze_portfolio(self.plan, rules)["feasible"]
+                self.assertEqual({tuple(r["ids"]) for r in rows}, legal)
+                for row in rows:
+                    slots = row["serial_schedule"]
+                    order = [s["move_id"] for s in slots]
+                    for u, v in before:
+                        if u in order and v in order:
+                            self.assertLess(order.index(u), order.index(v))
+                    for left, right in zip(slots, slots[1:]):
+                        self.assertEqual(right["start_hours"] - left["finish_hours"], gap)
+
+    def test_serial_settings_require_known_moves_and_a_serial_task(self):
+        a, b = [m["id"] for m in self.plan["moves"][:2]]
+        for options in ({"serial_gap_hours": True}, {"serial_gap_hours": 49}, {"serial_gap_hours": -1},
+                        {"serial_before": [[a, a]]}, {"serial_before": [[a, b], [a, b]]},
+                        {"serial_before": [[a, "missing"]]}, {"serial_before": [[a, b]], "serial": False},
+                        {"serial_gap_hours": 1, "serial": False}):
+            with self.assertRaises(ValueError):
+                analyze_portfolio(self.plan, {"max_minutes": 100, "serial": True, **options})
+
     def test_serial_portfolios_match_exhaustive_order_oracle(self):
         from itertools import permutations
         rules = {"max_minutes": 100, "serial": True, "min_moves": 2}
