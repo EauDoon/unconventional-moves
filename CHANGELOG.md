@@ -9,6 +9,10 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+### Added
+
+- `AGENTS.md` tells a coding agent that changes this repository how much to test: the tests for its change while it works, then the full set once.
+
 ### Changed
 
 - Make the skill answer in about 10% less time with fewer tokens, at level quality in a blind comparison. The recommended idea keeps its detail, the others are shorter, and a plan is about 1,000 words. The [record](evals/skill-efficiency-2026-12-24.md) covers all 15 rounds, including the drafts that lost.
