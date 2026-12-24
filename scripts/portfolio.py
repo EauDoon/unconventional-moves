@@ -13,11 +13,11 @@ def normalized(label):
 def _inclusion_rules(raw, ids):
     """Normalize coverage groups, preserving the direction of implications."""
     result = {}
-    for field in ("at_least_one_of", "requires"):
+    for field in ("at_least_one_of", "requires", "serial_before"):
         if field not in raw:
             continue
         entries = raw[field]
-        directed = field == "requires"
+        directed = field != "at_least_one_of"
         limit = len(ids) * (len(ids) - 1) if directed else 2**len(ids) - len(ids) - 1
         if not isinstance(entries, list) or len(entries) > limit:
             raise ValueError(f"{field} must be a list of unique entries")
@@ -157,7 +157,7 @@ def _rules(raw, ceilings):
                "max_finish_hours", "required", "excluded", "incompatible",
                "at_least_one_of", "requires", "max_participant_moves", "minute_pools",
                "group_limits", "distinct_representatives", "team_workloads", "shared_setup",
-               "available_after_hours", "serial"}
+               "available_after_hours", "serial", "serial_gap_hours", "serial_before"}
     if raw.keys() - allowed:
         raise ValueError("unrecognized portfolio rule")
     def integer(key, default, low, high):
@@ -198,6 +198,10 @@ def _rules(raw, ceilings):
         if type(raw["serial"]) is not bool:
             raise ValueError("serial must be a boolean")
         extra["serial"] = raw["serial"]
+    if ("serial_gap_hours" in raw or "serial_before" in raw) and not extra.get("serial"):
+        raise ValueError("serial_gap_hours and serial_before require serial to be true")
+    if "serial_gap_hours" in raw:
+        extra["serial_gap_hours"] = integer("serial_gap_hours", 0, 0, 48)
     extra.update(_coverage_rules(raw, ids))
     extra.update(_workload_rules(raw, ceilings))
     setup_bound = sum(item["minutes"] for item in extra.get("shared_setup", []))
@@ -382,20 +386,32 @@ def _team_relief(options):
                        for other in options)]
 
 
-def _serial_slots(subset, clock):
-    """With one common release time, earliest finish deadline first is exact."""
+def _serial_slots(subset, clock, gap=0, before=()):
+    """Meet start windows on a single workstation with a common release time."""
     def deadline(move):
         experiment = move["experiment"]
         return experiment["start_within_hours"] + experiment["duration_hours"], move["id"]
 
+    # Lawler's rule. Among moves with no remaining successors, the one
+    # with the latest finish deadline can go last. A uniform gap adds the
+    # same offset to each duration and finish deadline, preserving the order.
+    remaining = {move["id"]: move for move in subset}
+    reverse = []
+    while remaining:
+        blocked = {a for a, b in before if b in remaining}
+        last = max((m for key, m in remaining.items() if key not in blocked), key=deadline, default=None)
+        if last is None:
+            return None  # A cycle among the chosen moves.
+        reverse.append(remaining.pop(last["id"]))
+
     slots = []
-    for move in sorted(subset, key=deadline):
+    for move in reversed(reverse):
         experiment = move["experiment"]
         if clock > experiment["start_within_hours"]:
             return None
         finish = clock + experiment["duration_hours"]
         slots.append({"move_id": move["id"], "start_hours": clock, "finish_hours": finish})
-        clock = finish
+        clock = finish + gap
     return slots
 
 
@@ -450,7 +466,7 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
                 failed["available_after_hours"] = "start_window_closed"
             slots = None
             if rules.get("serial") and not closed:
-                slots = _serial_slots(subset, earliest)
+                slots = _serial_slots(subset, earliest, rules.get("serial_gap_hours", 0), rules.get("serial_before", ()))
                 if slots is None:
                     failed["serial"] = "no_serial_order"
             if count < rules["min_moves"]: failed["min_moves"] = "move_count"
@@ -602,7 +618,8 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
             "sole_blocker_counts": dict(sorted(sole_blockers.items())),
             **({"draft_review": _draft_review(draft_ids, feasible, draft_violations)} if draft is not None else {}),
             **_alternative_diagnostics(feasible, [m["id"] for m in moves], plan["selected_move_id"]),
-            "limitation":("Serial slots cover declared durations only. Setup is charged to effort. No execution is authorized. "
+            "limitation":("Serial slots include declared durations and any requested gap between moves. Setup is charged to effort. No execution is authorized. " if rules.get("serial_gap_hours") else
+                          "Serial slots cover declared durations only. Setup is charged to effort. No execution is authorized. "
                           if rules.get("serial") else
                           "Alternative planning sets, not a schedule or instructions to run more than the selected move. ") +
             "Effort sums declared ceilings. Individual finish bounds do not model interference or shared calendars. "

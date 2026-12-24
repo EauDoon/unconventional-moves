@@ -11,6 +11,7 @@ The root `VERSION` file is the single source of the package version, and
 
 ### Added
 
+- Reserve elapsed time between serial trials and specify which move must precede another on shared equipment.
 - Plan extra citation reviews on specific dates and see which missed deadlines need more slots or an earlier open day.
 - `AGENTS.md` tells a coding agent that changes this repository how much to test: the tests for its change while it works, then the full set once.
 

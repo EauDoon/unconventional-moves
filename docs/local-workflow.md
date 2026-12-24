@@ -532,8 +532,20 @@ The cutoff also applies to draft repairs, fallback pairs and budget options.
 Add `"serial": true` for one uninterrupted time slot shared by the moves.
 The example then has no valid pair. Each move lasts 48 hours and the next
 must start by hour 24. For a feasible set, read `serial_schedule` for one
-order that fits. The calculation orders moves by the latest permitted
-finish, starting at the first available hour. It assumes no gaps, travel
-or setup time between moves. Setup minutes still count toward effort.
+order that fits, starting at the first available hour. The default has
+no gaps between moves. Setup minutes still count toward effort.
 The existing individual finish bound stays in force. The default permits
 overlap. Neither option selects or executes a move.
+
+When serial trials share equipment, add `"serial_gap_hours": 1` to leave
+one hour between successive trials for a reset. Use 0 to 48 whole hours.
+There is no gap before the first trial or after the last one. The gap
+uses elapsed time and leaves the active minutes budget unchanged.
+
+Add `"serial_before": [["move-03", "move-01"]]` to require 03 to finish
+before 01 starts whenever both appear in a set. Either move can still
+appear alone. Use `requires` separately for membership. A cycle rules
+out only the sets containing that cycle. Both options require
+`"serial": true`. The planner builds the order backwards by placing
+the move with the latest finish deadline among those with no remaining
+successors, then checks the start times forwards including the gaps.
