@@ -78,6 +78,10 @@ def corpus() -> dict[str, str]:
         "rule between": BASIC.replace("### Idea 3", "---\n\n### Idea 3", 1),
         "four ideas": BASIC[:BASIC.index("### Idea 5")] + BASIC[priority:],
         "only a priority": BASIC[priority:],
+        # Each separator sits after a label, a heading or a marker, where it used to end the match.
+        **{f"line separator {ord(mark):x}": (BASIC[:priority] + "**Sources:** A record." + mark + "Another.\n\n" + BASIC[priority:])
+           .replace("Stop if either", "Stop if" + mark + "either").replace("(subtraction)", "(sub" + mark + "traction)")
+           .rstrip("\n") + mark + "Then rest.\n" for mark in "\u2028\u2029"},
     }
     for name, text in edits.items():
         if text in (BASIC, CAFE):
@@ -211,6 +215,14 @@ class PageLogicTests(unittest.TestCase):
             for found, wanted in zip(page["ideas"], original["ideas"]):
                 self.assertEqual({key: value.split() for key, value in found["fields"].items()},
                                  {key: value.replace("**", "").split() for key, value in wanted["fields"].items()})
+
+    def test_a_line_separator_does_not_hide_a_field(self):
+        text = CAFE.replace("Coffee in two minutes, or", "Coffee in two minutes,\u2028or").replace("Two minutes or it's free (", "Two minutes\u2029or it's free (")
+        self.assertEqual(validate_response_text(text)[0], [])
+        for version in (text, re.sub(r"^(?:### |- |  )", "", text.replace("**", ""), flags=re.MULTILINE)):
+            page = run_core("toModel(input)", version)
+            self.assertEqual((page["problems"], len(page["ideas"])), ([], 5))
+            self.assertIn("Coffee in two minutes,\u2028or", page["ideas"][1]["fields"]["Concrete move"])
 
     def test_rendered_headings_without_a_mechanism_still_split(self):
         bare = re.sub(r"^(### Idea .*?) \([^()]*\)$", r"\1", CAFE, flags=re.MULTILINE)
