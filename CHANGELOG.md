@@ -9,6 +9,12 @@ The root `VERSION` file is the single source of the package version, and
 
 ## [Unreleased]
 
+### Changed
+
+- Make the skill answer in about 10% less time with fewer tokens, at level quality in a blind comparison. The recommended idea keeps its detail, the others are shorter, and a plan is about 1,000 words. The [record](evals/skill-efficiency-2026-12-24.md) covers all 15 rounds, including the drafts that lost.
+- Move the JSON instructions from `SKILL.md` to `references/machine-readable.md`, which the skill reads only when the user asks for JSON or experiment cards.
+- Tell the skill not to state details of the user's setup that they did not give, to say what to do for each result of a repeated test, and to put things right first when a test left someone out or upset them.
+
 ## [2.10.0] - 2026-12-23
 
 ### Added

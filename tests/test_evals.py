@@ -15,6 +15,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import unittest
 
+from scripts.validate_response import validate_response_text
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -112,21 +114,11 @@ def held_out_prompt_leaks() -> list[str]:
 
 
 class EvaluationFixtureTests(unittest.TestCase):
-    def test_december_comparison_covers_the_shipped_skill(self):
-        """The shipped text is the text that was compared, plus the declared sentences."""
-        untested = (" If the normal rate turns out to differ from the one the bar was built on, say so and restate "
-                    "the bar as the same proportion of the real rate.",
-                    " Reaching the planned end of the test is not a stop condition; read the result.")
+    def test_december_comparison_record_is_intact(self):
         path = ROOT / "evals/skill-comparison-2026-12-23.jsonl"
         rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
         kinds = {kind: [row for row in rows if row["type"] == kind] for kind in ("skill", "brief", "response", "judgment")}
         revised = next(row for row in kinds["skill"] if row["arm"] == "revised")
-        current = (ROOT / "skill/unconventional-moves/SKILL.md").read_text(encoding="utf-8")
-        for sentence in untested:
-            self.assertEqual(current.count(sentence), 1)
-            current = current.replace(sentence, "")
-        self.assertEqual(current, revised["text"],
-                         "SKILL.md changed: compare it again, or record here that the change is untested")
         for row in [revised, *kinds["response"]]:
             self.assertEqual(hashlib.sha256(row["text"].encode("utf-8")).hexdigest(), row["sha256"])
         briefs = {row["id"] for row in kinds["brief"]}
@@ -138,6 +130,52 @@ class EvaluationFixtureTests(unittest.TestCase):
         for number in (1, 2, 3):
             choices = [choice for row in kinds["judgment"] if row["round"] == number for choice in row["preferences"]]
             self.assertRegex(summary, rf"(?m)^\| {number}, .*\| {choices.count('revised')} of {len(choices)} \|$")
+
+    def test_efficiency_record_covers_the_shipped_skill(self):
+        """The shipped text is the text of the last round, and the table matches the record."""
+        path = ROOT / "evals/skill-efficiency-2026-12-24.jsonl"
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        kinds = {kind: [row for row in rows if row["type"] == kind]
+                 for kind in ("skill", "brief", "run", "response", "judgment")}
+        shipped = next(row for row in kinds["skill"] if row.get("shipped"))
+        current = (ROOT / "skill/unconventional-moves/SKILL.md").read_text(encoding="utf-8")
+        self.assertEqual(current, shipped["text"],
+                         "SKILL.md changed: compare it again, or record here that the change is untested")
+        for row in [shipped, *kinds["response"]]:
+            self.assertEqual(hashlib.sha256(row["text"].encode("utf-8")).hexdigest(), row["sha256"])
+        summary = (ROOT / "evals/skill-efficiency-2026-12-24.md").read_text(encoding="utf-8")
+        briefs = {row["id"] for row in kinds["brief"]}
+
+        def mean(values):
+            values = list(values)
+            return sum(values) / len(values)
+
+        for number in range(1, 16):
+            runs = [row for row in kinds["run"] if row["round"] == number]
+            judgments = [row for row in kinds["judgment"] if row["round"] == number]
+            copy, = {row["arm"] for row in runs} - {"previous"}
+            tested = {row["id"] for row in runs}
+            self.assertLessEqual(tested, briefs)
+            for arm in ("previous", copy):
+                self.assertEqual(sorted(row["id"] for row in runs if row["arm"] == arm), sorted(tested))
+            self.assertEqual(sorted((row["judge"], row["id"]) for row in judgments),
+                             sorted((judge, brief) for judge in (1, 2) for brief in tested))
+            rubric, seconds, tokens = (
+                [measure(arm) for arm in (copy, "previous")] for measure in (
+                    lambda arm: mean(sum(score or 0 for score in row["scores"][arm].values()) for row in judgments),
+                    lambda arm: mean(row["ms"] for row in runs if row["arm"] == arm) / 1000,
+                    lambda arm: mean(row["tokens"] for row in runs if row["arm"] == arm)))
+            wins = sum(row["prefers"] == copy for row in judgments)
+            self.assertIn(f"| {number} | {copy} | {len(tested)} | {wins} of {len(judgments)} "
+                          f"| {rubric[0]:.2f} / {rubric[1]:.2f} | {seconds[0]:.1f} / {seconds[1]:.1f} "
+                          f"| {tokens[0]:,.0f} / {tokens[1]:,.0f} |", summary)
+        self.assertEqual(shipped["arm"], copy)
+        self.assertEqual({(row["id"], row["arm"]) for row in kinds["response"]},
+                         {(brief, arm) for brief in tested for arm in ("previous", copy)})
+        self.assertFalse([row for row in judgments if any(row["hard_failures"].values())])
+        for row in kinds["response"]:
+            if "### Idea 1" in row["text"]:
+                self.assertEqual(validate_response_text(row["text"])[0], [])
 
     def test_recorded_probe_integrity_not_semantic_quality(self):
         records = [json.loads(line) for line in (ROOT / "evals/session-probe.jsonl").read_text(encoding="utf-8").splitlines()]

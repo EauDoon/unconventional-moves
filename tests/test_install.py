@@ -34,7 +34,7 @@ def tree(path: Path) -> dict:
 
 class InstallTests(unittest.TestCase):
     def test_project_install_copies_exactly_the_manifest_skill_files(self):
-        self.assertEqual(len(SKILL_FILES), 7)
+        self.assertEqual(len(SKILL_FILES), 8)
         with tempfile.TemporaryDirectory() as td:
             project = Path(td)
             result = run("--project", project)
@@ -172,6 +172,7 @@ class CheckTests(unittest.TestCase):
                                         "notes.txt": "extra", "references/moves-v0.2.schema.json": "identical",
                                         "references/moves.schema.json": "identical",
                                         "references/lenses.md": "identical",
+                                        "references/machine-readable.md": "identical",
                                         "references/portfolio-study.md": "identical",
                                         "references/strategy-review.md": "missing"})
             result = run("--dest", installed, "--check")
