@@ -27,6 +27,7 @@ The root `VERSION` file is the single source of the package version, and
 ### Fixed
 
 - Move Desk reads a field, heading or final action that contains a Unicode line or paragraph separator (U+2028, U+2029), as the Python checker does. It used to report a valid answer as missing that field.
+- The `$id` of the v0.1 plan schema names this repository instead of an old host, in the same form as the v0.2 schema.
 
 ## [2.10.0] - 2026-12-23
 

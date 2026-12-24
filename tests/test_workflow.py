@@ -943,6 +943,7 @@ class FullWorkflowTests(unittest.TestCase):
                                   ("moves-v0.2.schema.json", "unconventional-moves/v0.2")):
             with self.subTest(schema=filename):
                 schema = json.loads((ROOT / "schemas" / filename).read_text())
+                self.assertEqual(schema["$id"], "https://github.com/EauDoon/unconventional-moves/blob/main/schemas/" + filename)
                 moves = schema["properties"]["moves"]
                 sources = schema["properties"]["sources"]["items"]
                 top = set(TOP_LEVEL_FIELDS) | ({"selected_move_id"} if version.endswith("v0.2") else set())
