@@ -1664,7 +1664,7 @@ def main(argv: list[str] | None = None) -> int:
     portfolio.add_argument("--draft", action="append", metavar="MOVE_ID",
                            help="Repeat for each proposed move to see failed rules and the fewest additions and removals")
     portfolio.add_argument("--unavailable", action="append", metavar="MOVE_ID",
-                           help="With --draft, find the nearest alternatives after losing these moves")
+                           help="Show remaining sets after losing these moves. With --draft, also find the nearest alternatives")
     portfolio.add_argument("--output", type=Path)
     index = commands.add_parser("index", help="List move IDs and mechanisms with their plan digest")
     inspect = commands.add_parser("inspect", help="Read one complete move by ID from a validated plan")

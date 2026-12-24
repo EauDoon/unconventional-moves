@@ -488,3 +488,50 @@ class PortfolioTests(unittest.TestCase):
             fail=subprocess.run([sys.executable,str(ROOT/"scripts/moves_cli.py"),"index","z"*400],
                                 capture_output=True,text=True,cwd=d)
             self.assertNotEqual(fail.returncode,0);self.assertNotIn("Traceback",fail.stderr)
+
+    def test_availability_before_choosing_a_draft(self):
+        args = [sys.executable, str(ROOT / "scripts/moves_cli.py"), "portfolio", str(PLAN),
+                "--rules", str(ROOT / "examples/portfolio-rules.json")]
+        original = json.loads(subprocess.check_output(args))
+        for lost, expected in [(["move-04"], [["move-01", "move-05"]]),
+                               (["move-01"], []), (["move-05", "move-04"], [])]:
+            flags = [item for move in lost for item in ("--unavailable", move)]
+            result = json.loads(subprocess.check_output(args + flags))
+            after = result.pop("availability_review")
+            self.assertEqual(result, original)
+            self.assertEqual(after["unavailable"], sorted(lost))
+            self.assertEqual(after["frontier"], expected)
+            self.assertEqual([row["ids"] for row in after["feasible"]], expected)
+            self.assertEqual(after["feasible_count"], len(expected))
+        for invalid in (["move-01", "move-01"], ["move-99"]):
+            flags = [item for move in invalid for item in ("--unavailable", move)]
+            failed = subprocess.run(args + flags, capture_output=True)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn(b"unique, known move IDs", failed.stderr)
+
+    def test_loss_impact_holds_breadth_and_other_limits_constant(self):
+        a, d, e = "move-01", "move-04", "move-05"
+        rules = json.loads((ROOT / "examples/portfolio-rules.json").read_text(encoding="utf-8"))
+        rules["max_minutes"] = 22
+        report = analyze_portfolio(self.plan, rules)
+        rows = {row["move_id"]: row for row in report["loss_impact"]}
+        self.assertEqual(rows[d], {"move_id": d, "at_least_mechanisms": 2,
+                                   "minimum_minutes": 25, "additional_minutes_needed": 3,
+                                   "witnesses": [[a, e]]})
+        self.assertIsNone(rows[a]["minimum_minutes"])
+        self.assertIsNone(rows[a]["additional_minutes_needed"])
+        self.assertEqual(rows[a]["witnesses"], [])
+        self.assertEqual(rows[e]["additional_minutes_needed"], 0)
+        self.assertEqual(analyze_portfolio(self.plan, dict(rules, max_minutes=21))["loss_impact"], [])
+        rules["max_minutes"] = 30
+        full = analyze_portfolio(self.plan, rules)["loss_impact"]
+        self.assertTrue(all(row["at_least_mechanisms"] == 3 for row in full))
+        after_d = next(row for row in full if row["move_id"] == d)
+        # 20 + 25 + 5 = 50, with a 30-minute budget.
+        self.assertEqual(after_d["witnesses"], [[a, "move-03", e]])
+        self.assertEqual(after_d["minimum_minutes"], 50)
+        self.assertEqual(after_d["additional_minutes_needed"], 20)
+        self.plan["moves"][4]["experiment"]["max_minutes"] = 2
+        tied = analyze_portfolio(self.plan, dict(rules, max_moves=2))["loss_impact"]
+        self.assertEqual(next(row for row in tied if row["move_id"] == "move-02")["witnesses"],
+                         [[a, d], [a, e]])

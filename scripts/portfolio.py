@@ -399,6 +399,25 @@ def _serial_slots(subset, clock):
     return slots
 
 
+def _loss_impact(moves, feasible, candidates, budget):
+    """Preserve the best attainable breadth after each single loss, relaxing only effort."""
+    if not feasible:
+        return []
+    breadth = max(row["distinct_mechanisms"] for row in feasible)
+    options = [row for row in candidates if row["distinct_mechanisms"] >= breadth]
+    impact = []
+    for move in moves:
+        remaining = [row for row in options if move["id"] not in row["ids"]]
+        cost = min((row["active_minutes_ceiling"] for row in remaining), default=None)
+        impact.append({
+            "move_id": move["id"], "at_least_mechanisms": breadth,
+            "minimum_minutes": cost,
+            "additional_minutes_needed": None if cost is None else max(0, cost - budget),
+            "witnesses": [row["ids"] for row in remaining if row["active_minutes_ceiling"] == cost],
+        })
+    return impact
+
+
 def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
     if plan.get("contract_version") != "unconventional-moves/v0.2":
         raise ValueError("portfolio requires a v0.2 plan with declared experiment bounds")
@@ -406,8 +425,6 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
     rules = _rules(raw_rules, {m["id"]: m["experiment"]["max_minutes"] for m in moves})
     draft_ids = _draft_ids(draft, moves) if draft is not None else None
     if unavailable is not None:
-        if draft_ids is None:
-            raise ValueError("unavailable moves require a draft")
         try:
             unavailable = _draft_ids(unavailable, moves)
         except ValueError as exc:
@@ -550,10 +567,17 @@ def analyze_portfolio(plan, raw_rules, *, draft=None, unavailable=None):
         breakpoints.append({"at_least_mechanisms":breadth,"minimum_minutes":minimum,
                             "additional_minutes_needed":max(0,minimum-rules["max_minutes"]),
                             "witnesses":[r["ids"] for r in options if r["active_minutes_ceiling"]==minimum]})
-    extra = {}
+    extra = {"loss_impact": _loss_impact(moves, feasible, nonbudget_candidates, rules["max_minutes"])}
     if unavailable is not None:
         lost = set(unavailable)
         survivors = [row for row in feasible if lost.isdisjoint(row["ids"])]
+        # A previously dominated option can reach the frontier after the loss.
+        extra["availability_review"] = {
+            "unavailable": unavailable, "feasible_count": len(survivors), "feasible": survivors,
+            "frontier": [row["ids"] for row in survivors
+                         if not any(dominates(other, row) for other in survivors)],
+        }
+    if unavailable is not None and draft_ids is not None:
         recovery = _draft_review(draft_ids, survivors, draft_violations)
         remaining = [row for row in time_candidates if lost.isdisjoint(row["ids"])]
         extra["draft_recovery"] = {
