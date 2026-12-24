@@ -44,7 +44,7 @@ This writes `.agents/skills/unconventional-moves`, which Codex reads. For anothe
 
 > My small museum café loses money on weekdays. Visitors come in, look at the counter and leave; about 90 visitors a weekday, 11 of them buy anything. We changed the menu twice and cut prices on coffee, no real change. One member of staff on weekdays, the kitchen can't be altered, and the museum won't let us put signs in the galleries. We're open again tomorrow. I have about $80. Use Unconventional Moves.
 
-The skill's five ideas for that fictional brief, from the [full, unedited answer](examples/cafe-answer.md):
+The skill's five ideas for that fictional brief, from the [full, unedited answer](examples/cafe-answer.md) given by version 2.10.0:
 
 | Idea | What it changes | You'd know by |
 | --- | --- | --- |
@@ -96,7 +96,9 @@ If there aren't five safe, distinct options, the skill says so. It labels what y
 
 ## Does it help?
 
-A [blind comparison](evals/skill-comparison-2026-12-23.md) of this version with the previous one covered 11 fictional briefs in three rounds, with two judges per brief. The first draft lost. The final version was preferred in 4 of 6 judgments, each by a narrow margin, and scored higher on test design. That is a small sample, judged by a model, with no real-world outcomes. An [earlier comparison](evals/README.md) covers the version before it.
+The current text was tested for speed, cost and quality against version 2.10.0. On [10 new fictional briefs](evals/skill-efficiency-2026-12-24.md) it answered in 30.6 seconds on average against 34.0, about 10% faster, with fewer tokens every time. Two blind judges per brief preferred it in 11 of 20 judgments, so call the quality level, not better. It took 13 drafts to get there, and the record shows the ones that lost.
+
+A [comparison from the day before](evals/skill-comparison-2026-12-23.md) tested version 2.10.0 against 2.9: the first draft lost and the final one was preferred in 4 of 6 judgments. Both are small samples, judged by a model, with no real-world outcomes. An [earlier comparison](evals/README.md) covers the version before those.
 
 ## Optional offline workflow
 

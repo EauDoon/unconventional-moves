@@ -136,6 +136,10 @@ above for a reproducible follow-up comparison; preserve these original results.
 [Results and limits](skill-comparison-2026-12-23.md) cover 11 new fictional
 briefs. That comparison used fresh contexts per answer and two blind judges.
 
+[Speed and cost](skill-efficiency-2026-12-24.md) covers the current skill text,
+with time, tokens and tool calls for every run and all 15 rounds, including the
+drafts that lost.
+
 ## Follow-up evidence status and required host checks
 
 Package 2.0.0 added conditional portfolio study instructions, which now live in
